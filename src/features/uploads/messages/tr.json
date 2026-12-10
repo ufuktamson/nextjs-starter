@@ -1,0 +1,24 @@
+{
+  "Uploads": {
+    "nav": "Yüklemeler",
+    "title": "Dosya yükleyin",
+    "intro": "Dosya, kaynağını, boyutunu ve içeriğini kontrol eden bir Route Handler'a gider ve SHA-256 değeri döner. Hiçbir şey saklanmaz. fetch yükleme ilerlemesini bildiremediği için ilerleme Axios ile izlenir.",
+    "file": "Dosya",
+    "hint": "PNG, JPEG, WebP, PDF veya düz metin; en fazla {limit} MB.",
+    "submit": "Yükle",
+    "uploading": "Yükleniyor…",
+    "cancel": "İptal",
+    "progress": "Yükleme ilerlemesi",
+    "percent": "%{percent} yüklendi",
+    "name": "Ad",
+    "size": "Boyut",
+    "sha256": "SHA-256",
+    "errors": {
+      "fileRequired": "Bir dosya seçin.",
+      "fileTooLarge": "Dosya {limit} MB'tan büyük.",
+      "fileType": "Bu dosya türüne izin verilmiyor ya da içerik türüyle uyuşmuyor.",
+      "cancelled": "Yükleme iptal edildi.",
+      "failed": "Yükleme başarısız oldu. Lütfen yeniden deneyin."
+    }
+  }
+}

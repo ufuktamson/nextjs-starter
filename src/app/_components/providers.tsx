@@ -3,9 +3,14 @@
 import { ThemeProvider } from 'next-themes';
 import type { ReactNode } from 'react';
 
+import { QueryProvider } from '@/core/query/query-provider'; // @module query
+
+type Wrapper = (node: ReactNode) => ReactNode;
+
 /** Client-side providers. Optional modules add theirs on tagged lines. */
 export function Providers({ nonce, children }: { nonce: string | undefined; children: ReactNode }) {
-  const content = children;
+  const wrappers: Wrapper[] = [];
+  wrappers.push((node) => <QueryProvider>{node}</QueryProvider>); // @module query
   return (
     <ThemeProvider
       attribute="class"
@@ -14,7 +19,7 @@ export function Providers({ nonce, children }: { nonce: string | undefined; chil
       disableTransitionOnChange
       nonce={nonce}
     >
-      {content}
+      {wrappers.reduce<ReactNode>((node, wrap) => wrap(node), children)}
     </ThemeProvider>
   );
 }

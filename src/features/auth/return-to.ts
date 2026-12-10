@@ -1,4 +1,4 @@
-import { defaultLocale, locales, type Locale } from '@/core/i18n';
+import { defaultLocale, locales, type Locale } from '@/core/i18n/locales';
 
 const BASE = 'http://return-to.invalid';
 

@@ -42,3 +42,15 @@ export const nextHeadersMock = {
   cookies: () => Promise.resolve(cookieStore),
   headers: () => Promise.resolve(request.headers),
 };
+
+/** Sets environment variables for a whole test file; returns a function that restores them. */
+export function setEnv(values: Record<string, string>): () => void {
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, values);
+  return () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) Reflect.deleteProperty(process.env, key);
+      else process.env[key] = value;
+    }
+  };
+}

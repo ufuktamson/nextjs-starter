@@ -1,0 +1,24 @@
+{
+  "Uploads": {
+    "nav": "Uploads",
+    "title": "Upload a file",
+    "intro": "The file goes to a Route Handler that checks its origin, size and content, then returns its SHA-256. Nothing is stored. Progress is reported with Axios, because fetch cannot report upload progress.",
+    "file": "File",
+    "hint": "PNG, JPEG, WebP, PDF or plain text, up to {limit} MB.",
+    "submit": "Upload",
+    "uploading": "Uploading…",
+    "cancel": "Cancel",
+    "progress": "Upload progress",
+    "percent": "{percent}% uploaded",
+    "name": "Name",
+    "size": "Size",
+    "sha256": "SHA-256",
+    "errors": {
+      "fileRequired": "Choose a file.",
+      "fileTooLarge": "The file is larger than {limit} MB.",
+      "fileType": "This file type is not allowed, or the content does not match it.",
+      "cancelled": "The upload was cancelled.",
+      "failed": "The upload failed. Please try again."
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "Tips": {
+    "title": "Tips",
+    "items": {
+      "language": "Change the language in Settings; the address of each page keeps it.",
+      "theme": "Pick a light, dark or system theme in Settings.",
+      "feedback": "The feedback form validates the same way in the browser and on the server."
+    },
+    "dismiss": "Dismiss tip: {tip}",
+    "settingsTitle": "Tips",
+    "settingsDescription": "Dismissed tips are remembered in this browser.",
+    "restore": "{count, plural, =0 {No dismissed tips} one {Show # dismissed tip again} other {Show # dismissed tips again}}"
+  }
+}

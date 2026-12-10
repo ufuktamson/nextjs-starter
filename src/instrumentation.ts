@@ -1,29 +1,19 @@
 import type { Instrumentation } from 'next';
 
-/**
- * Runs once when a Next.js server instance starts. Validates configuration so that a
- * misconfigured deployment stops at startup instead of answering every request with an error.
- */
+// Next.js also compiles this file for the Edge runtime. The literal NEXT_RUNTIME checks let the
+// bundler drop the Node.js-only code there; this app runs on the Node.js runtime only.
+
+/** Runs once when a server instance starts: configuration checks and optional modules. */
 export async function register(): Promise<void> {
-  const { isNodeRuntime } = await import('@/core/config/runtime');
-  if (!isNodeRuntime()) return;
-  const { getServerEnv } = await import('@/core/config/env.server');
-  const { validateServerConfig } = await import('@/core/config/startup');
-  const checks: (() => unknown)[] = [getServerEnv];
-  checks.push((await import('@/features/auth/server')).getAuthConfig); // @module auth
-  validateServerConfig(checks);
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { registerNode } = await import('./instrumentation-node');
+    registerNode();
+  }
 }
 
 /** The server-side error boundary: one structured log line per unhandled request error. */
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
-  const { getLogger } = await import('@/core/logging/logger');
-  const requestId = request.headers['x-request-id'];
-  getLogger().error('unhandled request error', {
-    requestId: typeof requestId === 'string' ? requestId : undefined,
-    method: request.method,
-    path: request.path.split('?')[0],
-    routePath: context.routePath,
-    routeType: context.routeType,
-    error,
-  });
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    (await import('./instrumentation-node')).logRequestError(error, request, context);
+  }
 };

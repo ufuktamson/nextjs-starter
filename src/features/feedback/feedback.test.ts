@@ -58,10 +58,8 @@ describe('submitFeedback (Server Action)', () => {
   it('accepts valid input and logs metadata without the message body or email', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const result = await submitFeedback(valid);
-    expect(result).toMatchObject({
-      status: 'success',
-      reference: expect.stringMatching(/^[0-9a-f]{8}$/),
-    });
+    expect(result.status).toBe('success');
+    expect(result.status === 'success' ? result.reference : '').toMatch(/^[0-9a-f]{8}$/);
     const line = String(log.mock.calls.at(-1)?.[0]);
     expect(JSON.parse(line)).toMatchObject({
       msg: 'feedback received',

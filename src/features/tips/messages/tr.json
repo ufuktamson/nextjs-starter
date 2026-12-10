@@ -1,0 +1,14 @@
+{
+  "Tips": {
+    "title": "İpuçları",
+    "items": {
+      "language": "Dili Ayarlar'dan değiştirin; her sayfanın adresi dili korur.",
+      "theme": "Ayarlar'dan açık, koyu veya sistem temasını seçin.",
+      "feedback": "Geri bildirim formu tarayıcıda ve sunucuda aynı şekilde doğrulanır."
+    },
+    "dismiss": "İpucunu kapat: {tip}",
+    "settingsTitle": "İpuçları",
+    "settingsDescription": "Kapatılan ipuçları bu tarayıcıda hatırlanır.",
+    "restore": "{count, plural, =0 {Kapatılmış ipucu yok} other {Kapatılan # ipucunu yeniden göster}}"
+  }
+}

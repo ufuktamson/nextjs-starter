@@ -85,10 +85,11 @@ export async function handleSessionRequest(request: Request): Promise<Response> 
     }
     getLogger().error('session lookup failed', { requestId, error });
     const status = isAppError(error) && error.status === 0 ? 503 : 502;
+    // 5xx bodies are reduced to INTERNAL_ERROR; the log line above has the cause.
     return problemResponse({
       title: 'Authentication service unavailable',
       status,
-      code: 'AUTH_UNAVAILABLE',
+      code: 'INTERNAL_ERROR',
       ...(requestId ? { requestId } : {}),
     });
   }

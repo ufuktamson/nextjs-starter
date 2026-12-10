@@ -1,0 +1,12 @@
+{
+  "Status": {
+    "title": "Hizmet durumu",
+    "description": "Tarayıcıda TanStack Query ile 30 saniyede bir kontrol edilir.",
+    "checking": "Kontrol ediliyor…",
+    "online": "Çevrim içi",
+    "offline": "Ulaşılamıyor",
+    "uptime": "{minutes, plural, =0 {bir dakikadan kısa süredir} other {# dakikadır}} çalışıyor",
+    "checkedAt": "Son kontrol: {time}",
+    "refresh": "Şimdi kontrol et"
+  }
+}

@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 
 import { isAppError } from '@/core/errors/app-error';
-import type { Locale } from '@/core/i18n';
+import type { Locale } from '@/core/i18n/locales';
 import { REQUEST_ID_HEADER } from '@/core/logging/request-id';
 
 import type { CurrentUser } from '../api/types';

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { site } from '@/core/config/site';
 import { Link } from '@/core/i18n';
+import { uploadsNavItem } from '@/features/uploads'; // @module uploads
 
 import { NavLink } from './nav-link';
 
@@ -14,6 +15,7 @@ export async function SiteHeader({ actions }: { actions?: ReactNode }) {
     { href: '/feedback', label: t('feedback') },
     { href: '/settings', label: t('settings') },
   ];
+  items.splice(-1, 0, await uploadsNavItem()); // @module uploads
 
   return (
     <header className="border-b">

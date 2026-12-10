@@ -90,6 +90,11 @@ export default defineConfig(
     rules: { 'no-restricted-properties': 'off' },
   },
   {
+    // A literal process.env.NEXT_RUNTIME check lets Next.js drop Node-only code from the Edge build.
+    files: ['src/instrumentation.ts'],
+    rules: { 'no-restricted-properties': 'off' },
+  },
+  {
     files: ['src/core/logging/logger.ts', 'src/core/config/startup.ts'],
     rules: { 'no-console': 'off' },
   },
@@ -114,10 +119,10 @@ export default defineConfig(
     ),
   },
   {
-    files: ['src/app/**/*.{ts,tsx}', 'src/proxy.ts', 'src/instrumentation.ts'],
+    files: ['src/app/**/*.{ts,tsx}', 'src/proxy.ts', 'src/instrumentation*.ts'],
     rules: restrictImports(
-      ['@/features/*/*', '!@/features/*/server'],
-      'Import a feature through its public index (src/features/<name>/index.ts) or its server entry (src/features/<name>/server).',
+      ['@/features/*/*', '!@/features/*/server', '!@/features/*/config'],
+      'Import a feature through its public index (src/features/<name>/index.ts), its server entry (src/features/<name>/server) or its config.',
     ),
   },
   {

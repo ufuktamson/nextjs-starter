@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { ValidationError, type AnyObject, type ObjectSchema } from 'yup';
 
 import { isAppError, type AppError } from '@/core/errors/app-error';
-import { getPathname, locales } from '@/core/i18n';
+import { locales } from '@/core/i18n/locales';
+import { localizedPath } from '@/core/i18n/paths';
 import { getRequestLogger, type Logger } from '@/core/logging/logger';
 import { REQUEST_ID_HEADER } from '@/core/logging/request-id';
 
@@ -135,5 +136,5 @@ export async function signOut(formData: FormData): Promise<void> {
   await clearSession();
   const requested = formData.get('locale');
   const locale = locales.find((entry) => entry === requested) ?? locales[0];
-  redirect(getPathname({ href: '/', locale }));
+  redirect(localizedPath(locale, '/'));
 }

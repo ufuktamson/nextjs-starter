@@ -1,0 +1,12 @@
+{
+  "Status": {
+    "title": "Service status",
+    "description": "Checked in the browser every 30 seconds with TanStack Query.",
+    "checking": "Checking…",
+    "online": "Online",
+    "offline": "Unreachable",
+    "uptime": "up {minutes, plural, =0 {less than a minute} one {# minute} other {# minutes}}",
+    "checkedAt": "Last checked at {time}",
+    "refresh": "Check now"
+  }
+}
