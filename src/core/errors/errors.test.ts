@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AppError, isAppError, toAppError } from './app-error';
 import { appErrorFromProblem, problemResponse } from './problem';
@@ -70,5 +70,23 @@ describe('toAppError', () => {
     expect(wrapped).toMatchObject({ code: 'UNKNOWN', status: 0, message: 'boom' });
     expect(wrapped.cause).toBeInstanceOf(RangeError);
     expect(toAppError('text').message).toBe('Unknown error');
+  });
+});
+
+describe('isAppError', () => {
+  it('recognizes an AppError from another copy of the module (another route bundle)', async () => {
+    vi.resetModules();
+    const other = await import('./app-error');
+    expect(other.AppError).not.toBe(AppError);
+    const foreign = new other.AppError({ code: 'ACCESS_TOKEN_INVALID', status: 401, message: 'x' });
+    expect(foreign instanceof AppError).toBe(false);
+    expect(isAppError(foreign)).toBe(true);
+    expect(toAppError(foreign)).toBe(foreign);
+  });
+
+  it('rejects look-alikes without the brand', () => {
+    expect(isAppError({ name: 'AppError', code: 'X', status: 400 })).toBe(false);
+    expect(isAppError(new Error('plain'))).toBe(false);
+    expect(isAppError(null)).toBe(false);
   });
 });

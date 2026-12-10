@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { site } from '@/core/config/site';
 
 export const TIP_IDS = ['language', 'theme', 'feedback'] as const;
-export type TipId = (typeof TIP_IDS)[number];
+type TipId = (typeof TIP_IDS)[number];
 
 interface TipsState {
   dismissed: TipId[];

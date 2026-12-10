@@ -11,7 +11,7 @@ export interface ServerFetchConfig {
   timeoutMs?: number;
 }
 
-export interface ServerRequest {
+interface ServerRequest {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Serialized as JSON. */
   body?: unknown;

@@ -1,6 +1,6 @@
 import { AppError, type FieldError } from './app-error';
 
-export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
+const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 
 /** RFC 9457 Problem Details as the API and this app's Route Handlers emit them. */
 export interface ProblemDetails {

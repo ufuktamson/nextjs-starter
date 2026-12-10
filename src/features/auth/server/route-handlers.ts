@@ -21,12 +21,28 @@ import { clearSession, readSession } from './session-store';
 const seeOther = (location: string): Response =>
   new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
 
+/** Asks the API whether an access token is still accepted; other failures propagate. */
+async function isAccessTokenAccepted(token: string, requestId: string | null): Promise<boolean> {
+  try {
+    await getAuthApi().getCurrentUser(token, requestId);
+    return true;
+  } catch (error) {
+    if (isAppError(error) && error.code === 'ACCESS_TOKEN_INVALID') return false;
+    throw error;
+  }
+}
+
 /**
  * GET /api/auth/refresh?returnTo=<path>. Server Components cannot set cookies, so when they find
  * an expired access token they redirect here (security.md#web). This handler rotates the tokens,
  * sets the cookie and redirects back. If a concurrent request won the rotation
  * (REFRESH_TOKEN_SUPERSEDED), it redirects to itself once so that the browser retries with the
  * cookie the winner set. The GET only ever rotates the caller's own tokens and reveals nothing.
+ *
+ * Server Components also come here when the API rejected an access token that has not expired
+ * yet (revocation, key rotation, clock skew). Such a token is checked first: an accepted one is
+ * not rotated, a rejected one is refreshed, and if even the new token is rejected the session
+ * ends, so that the browser never bounces between the page and this handler.
  */
 export async function handleRefreshRequest(request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -38,9 +54,16 @@ export async function handleRefreshRequest(request: Request): Promise<Response> 
 
   const session = await readSession();
   if (!session) return seeOther(signInPath(locale, returnTo));
-  if (!isAccessTokenExpired(session)) return seeOther(returnTo);
   try {
-    await refreshStoredSession(session, requestId);
+    const unexpired = !isAccessTokenExpired(session);
+    if (unexpired && (await isAccessTokenAccepted(session.accessToken, requestId))) {
+      return seeOther(returnTo);
+    }
+    const next = await refreshStoredSession(session, requestId);
+    if (unexpired && !(await isAccessTokenAccepted(next.accessToken, requestId))) {
+      await clearSession();
+      throw new SessionEndedError('ACCESS_TOKEN_INVALID');
+    }
     log.info('session refreshed', { userId: session.userId });
     return seeOther(returnTo);
   } catch (error) {

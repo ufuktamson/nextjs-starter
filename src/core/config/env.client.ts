@@ -2,7 +2,7 @@ import { object, string } from 'yup';
 
 import { parseEnv } from './parse-env';
 
-export const APP_ENVS = ['development', 'preview', 'production'] as const;
+const APP_ENVS = ['development', 'preview', 'production'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
 
 const clientEnvSchema = object({

@@ -10,7 +10,7 @@ import type { UploadResult } from '../limits';
  * (Next.js blueprint: "Axios is added only for a documented need"). Same-origin requests carry
  * cookies; errors become AppError like everywhere else.
  */
-export const uploadHttp = axios.create({ timeout: 60_000 });
+const uploadHttp = axios.create({ timeout: 60_000 });
 
 export interface UploadOptions {
   onProgress?: (percent: number) => void;

@@ -21,7 +21,7 @@ interface Health {
   uptimeSeconds: number;
 }
 
-export const healthQueryKey = ['health'] as const;
+const healthQueryKey = ['health'] as const;
 
 /**
  * Live server status, polled every 30 seconds and refreshed when the tab regains focus. This is

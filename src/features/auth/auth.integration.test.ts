@@ -2,6 +2,7 @@
 // Only the Next.js request boundary (cookies, headers, locale) is replaced.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '@/core/errors/app-error';
 import { nextHeadersMock, request, setEnv } from '@/test/next-request';
 import { redirectTarget } from '@/test/redirect';
 
@@ -9,6 +10,7 @@ import { createAuthStub, DEMO_USER, type AuthStub } from '../../../scripts/auth-
 import { AccountBoundary } from './components/account-boundary';
 import { handleRefreshRequest, handleSessionRequest } from './server';
 import { register, signIn, signOut } from './server/actions';
+import { getAuthApi } from './server/auth-service';
 import { requireUser } from './server/render';
 import { accountScope, decodeSession, encodeSession, type Session } from './server/session-codec';
 import { readSession, SESSION_COOKIE } from './server/session-store';
@@ -251,6 +253,33 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
     const response = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount'));
     expect(location(response)).toBe('/account');
     expect(stub.state.refreshCalls).toBe(calls);
+  });
+
+  it('refreshes a token the API rejected before its expiry instead of looping', async () => {
+    const user = await newUser();
+    await expireAccessTokens(); // revoked upstream; the cookie still says it is valid
+    const response = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount'));
+    expect(location(response)).toBe('/account');
+    const next = await readSession();
+    expect(next?.refreshToken).not.toBe(user.session.refreshToken);
+    // The page the browser returns to now renders instead of redirecting here again.
+    request.headers.set('x-request-path', '/account');
+    await expect(requireUser()).resolves.toMatchObject({ email: user.email });
+  });
+
+  it('ends the session when even the refreshed token is rejected', async () => {
+    await newUser();
+    const reject = vi.spyOn(getAuthApi(), 'getCurrentUser').mockRejectedValue(
+      new AppError({
+        code: 'ACCESS_TOKEN_INVALID',
+        status: 401,
+        message: 'Invalid access token',
+      }),
+    );
+    const response = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount'));
+    reject.mockRestore();
+    expect(location(response)).toBe('/sign-in?returnTo=%2Faccount');
+    expect(await readSession()).toBeNull();
   });
 
   it('sends a visitor without a session to the localized sign-in page', async () => {

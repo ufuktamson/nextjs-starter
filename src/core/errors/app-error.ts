@@ -1,6 +1,3 @@
-/** Stable machine-readable codes produced by the client side of the app. API codes pass through. */
-export type ClientErrorCode = 'NETWORK_ERROR' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'UNKNOWN';
-
 export interface FieldError {
   field: string;
   code: string;
@@ -8,6 +5,7 @@ export interface FieldError {
 }
 
 export interface AppErrorInit {
+  /** Stable machine-readable code: an API code, or NETWORK_ERROR, TIMEOUT, INVALID_RESPONSE, UNKNOWN. */
   code: string;
   status: number;
   message: string;
@@ -17,10 +15,18 @@ export interface AppErrorInit {
 }
 
 /**
+ * Next.js bundles server code per route, so one process can hold several copies of this class
+ * (for example when a process-wide API client created by one route throws in another). The
+ * registered symbol identifies an AppError from any copy; `instanceof` would not.
+ */
+const APP_ERROR_BRAND = Symbol.for('tamson.app-error');
+
+/**
  * The single error type features handle (logging-and-error-handling.md). `status` is 0 when no
  * HTTP response was received.
  */
 export class AppError extends Error {
+  readonly [APP_ERROR_BRAND] = true;
   readonly code: string;
   readonly status: number;
   readonly requestId: string | undefined;
@@ -37,12 +43,16 @@ export class AppError extends Error {
 }
 
 export function isAppError(error: unknown): error is AppError {
-  return error instanceof AppError;
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as Partial<Record<symbol, unknown>>)[APP_ERROR_BRAND] === true
+  );
 }
 
 /** Wraps anything thrown into an AppError, keeping the original as `cause`. */
 export function toAppError(error: unknown): AppError {
-  if (error instanceof AppError) return error;
+  if (isAppError(error)) return error;
   return new AppError({
     code: 'UNKNOWN',
     status: 0,

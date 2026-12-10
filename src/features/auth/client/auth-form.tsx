@@ -12,7 +12,7 @@ import { Label } from '@/core/ui/label';
 
 import type { AuthActionResult, AuthFailure } from '../schemas';
 
-export interface AuthField<T> {
+interface AuthField<T> {
   name: Path<T>;
   label: string;
   type: 'email' | 'password' | 'text';

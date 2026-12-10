@@ -16,7 +16,7 @@ const SEVERITY: Record<LogLevel, number> = {
   fatal: 60,
 };
 
-export type LogFields = Record<string, unknown>;
+type LogFields = Record<string, unknown>;
 type LogMethod = (message: string, fields?: LogFields) => void;
 
 export interface Logger {

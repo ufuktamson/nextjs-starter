@@ -1,7 +1,7 @@
 import type { Locale } from '@/core/i18n/locales';
 import { localizedPath } from '@/core/i18n/paths';
 
-export const REFRESH_ROUTE = '/api/auth/refresh';
+const REFRESH_ROUTE = '/api/auth/refresh';
 
 /** The refresh Route Handler URL that returns to `returnTo` afterwards. */
 export function refreshPath(returnTo: string, retried = false): string {
