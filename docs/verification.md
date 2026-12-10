@@ -133,3 +133,8 @@ behavior.
 - G-NX1 remains open until the announced December 15 patch is available, upgraded and fully
   verified. The lockfile and dependency versions are unchanged. Prior audit, Gitleaks, actionlint,
   Renovate and signature-verification results are historical. Hosted CI remains unverified.
+- Fresh minimal initialization from `8ad233f` completed all eight steps in a disposable
+  checkout, including staged validation and module residue checks. The generated project used a
+  non-default identity, kept English and removed all five modules and their owned dependencies.
+  The production build and all 18 desktop and mobile Playwright journeys passed. The unchanged
+  minimal-profile Docker evidence above remains applicable.

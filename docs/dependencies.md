@@ -39,7 +39,7 @@ production validation exercise the lockfile on Node 26, TypeScript 6.0 and React
 | `clsx@2.1.1`                     | 2024-04-23            |    186.2M | No React peer. Its shipped types and class composition are used by the starter UI.          |
 | `class-variance-authority@0.7.1` | 2024-11-26            |     91.4M | No React peer. Its shipped types define variants for the shadcn/ui components.              |
 
-Sources: npm registry release and peer metadata and weekly downloads for
+Release and peer data came from `npm view`. npm publishes the weekly download counts for
 [next-themes](https://api.npmjs.org/downloads/point/2026-12-03:2026-12-09/next-themes),
 [clsx](https://api.npmjs.org/downloads/point/2026-12-03:2026-12-09/clsx), and
 [class-variance-authority](https://api.npmjs.org/downloads/point/2026-12-03:2026-12-09/class-variance-authority).

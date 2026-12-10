@@ -58,7 +58,7 @@ Refresh outcomes follow the shared API contract:
 | `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_REUSED` | A marker retires only the presented generation and refresh token. The page goes to sign-in and the session endpoint returns `401`. A successor credential is unaffected by the marker.                                                              |
 | Network error or 5xx                            | Session kept. The page goes to sign-in with `reason=unavailable`.                                                                                                                                                                                   |
 
-**Deployment scope:** use one Next.js process with auth enabled. The process shares a refresh per
+Use one Next.js process with auth enabled. The process shares a refresh per
 token and briefly remembers successful results for waiters. Separate processes have independent
 coordinators. The shared API allows one winner, returns `SUPERSEDED` within its grace window, and
 can revoke the family on stale reuse after that window. Across instances the browser can still
