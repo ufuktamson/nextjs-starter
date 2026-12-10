@@ -1,0 +1,95 @@
+import 'server-only';
+
+import { isAppError } from '@/core/errors/app-error';
+import { problemResponse } from '@/core/errors/problem';
+import { getLogger } from '@/core/logging/logger';
+import { REQUEST_ID_HEADER } from '@/core/logging/request-id';
+
+import { refreshPath, signInPath } from '../paths';
+import { localeOfPath, safeReturnTo } from '../return-to';
+import {
+  getAuthApi,
+  refreshStoredSession,
+  SessionEndedError,
+  SessionSupersededError,
+  withSession,
+} from './auth-service';
+import { isAccessTokenExpired } from './session-codec';
+import { clearSession, readSession } from './session-store';
+
+/** A relative redirect: the browser resolves it against the URL it requested. */
+const seeOther = (location: string): Response =>
+  new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+
+/**
+ * GET /api/auth/refresh?returnTo=<path>. Server Components cannot set cookies, so when they find
+ * an expired access token they redirect here (security.md#web). This handler rotates the tokens,
+ * sets the cookie and redirects back. If a concurrent request won the rotation
+ * (REFRESH_TOKEN_SUPERSEDED), it redirects to itself once so that the browser retries with the
+ * cookie the winner set. The GET only ever rotates the caller's own tokens and reveals nothing.
+ */
+export async function handleRefreshRequest(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const returnTo = safeReturnTo(url.searchParams.get('returnTo'));
+  const retried = url.searchParams.get('retried') === '1';
+  const locale = localeOfPath(returnTo);
+  const requestId = request.headers.get(REQUEST_ID_HEADER);
+  const log = getLogger().child({ requestId, route: 'auth.refresh' });
+
+  const session = await readSession();
+  if (!session) return seeOther(signInPath(locale, returnTo));
+  if (!isAccessTokenExpired(session)) return seeOther(returnTo);
+  try {
+    await refreshStoredSession(session, requestId);
+    log.info('session refreshed', { userId: session.userId });
+    return seeOther(returnTo);
+  } catch (error) {
+    if (error instanceof SessionSupersededError) {
+      if (!retried) return seeOther(refreshPath(returnTo, true));
+      await clearSession();
+      log.warn('session ended', { userId: session.userId, reason: 'REFRESH_TOKEN_SUPERSEDED' });
+      return seeOther(signInPath(locale, returnTo));
+    }
+    if (error instanceof SessionEndedError) {
+      log.warn('session ended', { userId: session.userId, reason: error.reason });
+      return seeOther(signInPath(locale, returnTo));
+    }
+    log.error('session refresh failed', { userId: session.userId, error });
+    return seeOther(signInPath(locale, returnTo, 'unavailable'));
+  }
+}
+
+/**
+ * GET /api/auth/session: the signed-in user for Client Components, or 401. Refreshes the tokens
+ * in place when needed (Route Handlers may set cookies), with a single retry boundary.
+ */
+export async function handleSessionRequest(request: Request): Promise<Response> {
+  const requestId = request.headers.get(REQUEST_ID_HEADER);
+  try {
+    const user = await withSession(
+      (session) => getAuthApi().getCurrentUser(session.accessToken, requestId),
+      requestId,
+    );
+    return Response.json(
+      { id: user.id, displayName: user.displayName, roles: user.roles },
+      { headers: { 'cache-control': 'private, no-store' } },
+    );
+  } catch (error) {
+    if (error instanceof SessionEndedError) {
+      return problemResponse({
+        title: 'Not signed in',
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        ...(requestId ? { requestId } : {}),
+      });
+    }
+    getLogger().error('session lookup failed', { requestId, error });
+    const status = isAppError(error) && error.status === 0 ? 503 : 502;
+    return problemResponse({
+      title: 'Authentication service unavailable',
+      status,
+      code: 'AUTH_UNAVAILABLE',
+      ...(requestId ? { requestId } : {}),
+    });
+  }
+}

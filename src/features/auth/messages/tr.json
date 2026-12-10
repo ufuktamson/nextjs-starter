@@ -1,0 +1,52 @@
+{
+  "Auth": {
+    "nav": {
+      "signIn": "Giriş yap",
+      "account": "Hesap"
+    },
+    "signIn": {
+      "title": "Giriş yap",
+      "intro": "Oturumunuz şifrelenmiş, yalnızca HTTP ile erişilebilen bir çerezde tutulur. Belirteçler bu sayfanın JavaScript koduna asla ulaşmaz.",
+      "email": "E-posta",
+      "password": "Parola",
+      "submit": "Giriş yap",
+      "submitting": "Giriş yapılıyor…",
+      "noAccount": "Henüz hesabınız yok mu?",
+      "registerLink": "Hesap oluşturun",
+      "unavailable": "Giriş hizmetine şu anda ulaşılamıyor. Lütfen yeniden deneyin."
+    },
+    "register": {
+      "title": "Hesap oluşturun",
+      "displayName": "Görünen ad",
+      "email": "E-posta",
+      "password": "Parola",
+      "passwordHint": "En az 12 karakter.",
+      "submit": "Hesap oluştur",
+      "submitting": "Hesap oluşturuluyor…",
+      "haveAccount": "Zaten kayıtlı mısınız?",
+      "signInLink": "Giriş yapın"
+    },
+    "account": {
+      "title": "Hesabınız",
+      "displayName": "Görünen ad",
+      "email": "E-posta",
+      "roles": "Roller",
+      "signOut": "Çıkış yap",
+      "signingOut": "Çıkış yapılıyor…"
+    },
+    "errors": {
+      "emailRequired": "E-posta adresinizi girin.",
+      "emailInvalid": "Geçerli bir e-posta adresi girin.",
+      "emailTaken": "Bu e-posta adresiyle kayıtlı bir hesap zaten var.",
+      "passwordRequired": "Parolanızı girin.",
+      "passwordTooShort": "En az 12 karakter kullanın.",
+      "passwordTooLong": "En fazla 128 karakter kullanın.",
+      "displayNameRequired": "Bir görünen ad girin.",
+      "displayNameTooLong": "En fazla 60 karakter kullanın.",
+      "invalidCredentials": "E-posta veya parola hatalı.",
+      "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
+      "registrationDisabled": "Kayıt kullanılamıyor. Hesap için bir yöneticiye başvurun.",
+      "unavailable": "Hizmete şu anda ulaşılamıyor. Lütfen yeniden deneyin."
+    }
+  }
+}

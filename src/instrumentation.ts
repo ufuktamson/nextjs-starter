@@ -7,8 +7,11 @@ import type { Instrumentation } from 'next';
 export async function register(): Promise<void> {
   const { isNodeRuntime } = await import('@/core/config/runtime');
   if (!isNodeRuntime()) return;
+  const { getServerEnv } = await import('@/core/config/env.server');
   const { validateServerConfig } = await import('@/core/config/startup');
-  validateServerConfig();
+  const checks: (() => unknown)[] = [getServerEnv];
+  checks.push((await import('@/features/auth/server')).getAuthConfig); // @module auth
+  validateServerConfig(checks);
 }
 
 /** The server-side error boundary: one structured log line per unhandled request error. */

@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { getServerEnv } from '@/core/config/env.server';
 import { site } from '@/core/config/site';
 import { routing } from '@/core/i18n';
+import { AccountBoundary, AuthNav } from '@/features/auth'; // @module auth
 
 import { Providers } from '../_components/providers';
 import { SiteFooter } from '../_components/site-footer';
@@ -44,6 +45,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   const t = await getTranslations('Layout');
   const headerActions: ReactNode[] = [];
+  headerActions.push(<AuthNav key="auth" />); // @module auth
 
   let shell = (
     <Providers nonce={nonce}>
@@ -66,6 +68,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
       </div>
     </Providers>
   );
+  shell = <AccountBoundary>{shell}</AccountBoundary>; // @module auth
   shell = <NextIntlClientProvider>{shell}</NextIntlClientProvider>;
 
   return (

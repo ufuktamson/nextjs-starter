@@ -1,0 +1,52 @@
+{
+  "Auth": {
+    "nav": {
+      "signIn": "Sign in",
+      "account": "Account"
+    },
+    "signIn": {
+      "title": "Sign in",
+      "intro": "Your session is kept in an encrypted, HTTP-only cookie. Tokens never reach this page's JavaScript.",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "noAccount": "No account yet?",
+      "registerLink": "Create an account",
+      "unavailable": "The sign-in service is unavailable right now. Please try again."
+    },
+    "register": {
+      "title": "Create an account",
+      "displayName": "Display name",
+      "email": "Email",
+      "password": "Password",
+      "passwordHint": "At least 12 characters.",
+      "submit": "Create account",
+      "submitting": "Creating account…",
+      "haveAccount": "Already registered?",
+      "signInLink": "Sign in"
+    },
+    "account": {
+      "title": "Your account",
+      "displayName": "Display name",
+      "email": "Email",
+      "roles": "Roles",
+      "signOut": "Sign out",
+      "signingOut": "Signing out…"
+    },
+    "errors": {
+      "emailRequired": "Enter your email address.",
+      "emailInvalid": "Enter a valid email address.",
+      "emailTaken": "An account with this email already exists.",
+      "passwordRequired": "Enter your password.",
+      "passwordTooShort": "Use at least 12 characters.",
+      "passwordTooLong": "Use at most 128 characters.",
+      "displayNameRequired": "Enter a display name.",
+      "displayNameTooLong": "Use at most 60 characters.",
+      "invalidCredentials": "The email or password is incorrect.",
+      "rateLimited": "Too many attempts. Wait a minute and try again.",
+      "registrationDisabled": "Registration is not available. Ask an administrator for an account.",
+      "unavailable": "The service is unavailable right now. Please try again."
+    }
+  }
+}

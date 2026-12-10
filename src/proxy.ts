@@ -21,6 +21,8 @@ export default function proxy(request: NextRequest): NextResponse {
   request.headers.set(REQUEST_ID_HEADER, requestId);
   request.headers.set('x-nonce', nonce);
   request.headers.set('content-security-policy', csp);
+  // The external path, so that Server Components can name the page to return to after sign-in.
+  request.headers.set('x-request-path', `${request.nextUrl.pathname}${request.nextUrl.search}`); // @module auth
 
   const response = request.nextUrl.pathname.startsWith('/api/')
     ? NextResponse.next({ request: { headers: request.headers } })

@@ -1,0 +1,66 @@
+import 'server-only';
+
+import { object, string } from 'yup';
+
+import { isHttpUrl, lazyConfig, parseEnv } from '@/core/config/parse-env';
+
+const MIN_SECRET_BYTES = 32;
+
+const authEnvSchema = object({
+  NODE_ENV: string().default('development'),
+  AUTH_API_URL: string()
+    .test('absolute-url', 'AUTH_API_URL must be an absolute http(s) URL', isHttpUrl)
+    .when('NODE_ENV', {
+      is: 'production',
+      then: (schema) => schema.required('AUTH_API_URL is required in production'),
+      otherwise: (schema) => schema.default('http://127.0.0.1:4010'),
+    }),
+  SESSION_SECRET: string()
+    .test(
+      'secret-length',
+      `SESSION_SECRET must be base64url and decode to at least ${MIN_SECRET_BYTES} bytes`,
+      (value) => value === undefined || Buffer.from(value, 'base64url').length >= MIN_SECRET_BYTES,
+    )
+    .when('NODE_ENV', {
+      is: 'production',
+      then: (schema) => schema.required('SESSION_SECRET is required in production'),
+    }),
+});
+
+const EPHEMERAL_SECRET = Symbol.for('tamson.auth.ephemeralSessionSecret');
+
+/** One random key per server process, shared by every route bundle that loads this module. */
+function processSecret(): Buffer {
+  const store = globalThis as typeof globalThis & { [EPHEMERAL_SECRET]?: Buffer };
+  store[EPHEMERAL_SECRET] ??= crypto.getRandomValues(Buffer.alloc(MIN_SECRET_BYTES));
+  return store[EPHEMERAL_SECRET];
+}
+
+export interface AuthConfig {
+  apiUrl: string;
+  /** Key material for the session cookie. */
+  sessionSecret: Buffer;
+  /** True when no SESSION_SECRET was configured (development and test only). */
+  ephemeralSecret: boolean;
+}
+
+export function readAuthConfig(source: Record<string, string | undefined>): AuthConfig {
+  const env = parseEnv('auth', authEnvSchema, source);
+  return {
+    apiUrl: String(env.AUTH_API_URL),
+    // Outside production a missing secret gets a random per-process key: sessions end when the
+    // server restarts, and no shared default secret exists anywhere.
+    sessionSecret: env.SESSION_SECRET
+      ? Buffer.from(env.SESSION_SECRET, 'base64url')
+      : processSecret(),
+    ephemeralSecret: env.SESSION_SECRET === undefined,
+  };
+}
+
+export const getAuthConfig = lazyConfig(() =>
+  readAuthConfig({
+    NODE_ENV: process.env.NODE_ENV,
+    AUTH_API_URL: process.env.AUTH_API_URL,
+    SESSION_SECRET: process.env.SESSION_SECRET,
+  }),
+);
