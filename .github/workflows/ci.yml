@@ -85,12 +85,12 @@ jobs:
       - run: docker build --tag app:ci .
       - name: Run the image and wait for its health check
         run: |
+          config=(--env SITE_URL=http://localhost:3000)
+          config+=(--env AUTH_API_URL=http://auth.invalid) # @module auth
+          config+=(--env SESSION_SECRET="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')") # @module auth
           docker run --detach --name app --publish 127.0.0.1:3000:3000 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-            --env SITE_URL=http://localhost:3000 \
-            --env AUTH_API_URL=http://auth.invalid \
-            --env SESSION_SECRET="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
-            app:ci
+            "${config[@]}" app:ci
           for _ in $(seq 1 30); do
             status="$(docker inspect --format '{{.State.Health.Status}}' app)"
             if [ "$status" = healthy ]; then break; fi

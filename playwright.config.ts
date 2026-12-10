@@ -3,8 +3,8 @@ import { randomBytes } from 'node:crypto'; // @module auth
 import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against the production build: run `npm run build` first. The servers below
-// are started on dedicated ports so that a running `npm run dev` or `npm run auth:stub` is not
-// reused by accident.
+// are started on dedicated ports so that servers already running for development are not reused
+// by accident.
 const port = Number(process.env.E2E_PORT ?? 3100);
 const baseURL = `http://localhost:${port}`;
 const stubPort = Number(process.env.E2E_AUTH_STUB_PORT ?? 4110); // @module auth

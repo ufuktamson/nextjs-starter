@@ -7,7 +7,7 @@ architecture); this page describes this repository.
 
 ```text
 site.identity.json       display name, public origin, cookie prefix (written by initialization)
-messages/                core strings per locale (en.json, tr.json)
+messages/                core strings, one <locale>.json per enabled locale
 src/
   proxy.ts               request ID, CSP nonce, locale routing (Next.js "proxy", Node.js runtime)
   instrumentation.ts     startup: configuration checks, optional services; request error logging

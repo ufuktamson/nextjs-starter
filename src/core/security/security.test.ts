@@ -51,7 +51,7 @@ describe('static security headers', () => {
 
 describe('isSameOriginRequest', () => {
   const post = (headers: Record<string, string>) =>
-    new Request('http://localhost:3000/api/uploads', { method: 'POST', headers });
+    new Request('http://localhost:3000/api/example', { method: 'POST', headers });
 
   it('accepts a request whose Origin matches the Host', () => {
     expect(

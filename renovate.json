@@ -52,10 +52,6 @@
       "allowedVersions": "<27"
     },
     {
-      "groupName": "OpenTelemetry",
-      "matchPackageNames": ["@opentelemetry/*"]
-    },
-    {
       "groupName": "Tailwind CSS",
       "matchPackageNames": ["tailwindcss", "@tailwindcss/*"]
     },

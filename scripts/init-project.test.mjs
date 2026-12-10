@@ -251,15 +251,26 @@ describe('findResidue', () => {
     );
     write(root, 'scripts/lib/inputs.mjs', 'features/auth');
     write(root, 'node_modules/x/index.js', 'features/auth');
+    write(
+      root,
+      'package-lock.json',
+      JSON.stringify({
+        packages: {
+          '': { dependencies: { next: '1', '@tanstack/react-query': '1' } },
+          'node_modules/next': { peerDependencies: { 'features/auth': '*' } },
+        },
+      }),
+    );
     const findings = findResidue(root, {
       manifest: MANIFEST,
-      removed: ['auth'],
+      removed: ['auth', 'query'],
       removedLocales: ['tr'],
       previousIdentity: STARTER,
       identity: NEXT,
     });
     assert.deepEqual(findings.sort(), [
       'e2e/auth.spec.ts: "starter-session" (starter identity)',
+      'package-lock.json: "@tanstack/react-query" is still a direct dependency',
       'src/app/features.ts: "features/auth" (removed module)',
       'src/app/layout.tsx: "Starter Site" (starter identity)',
       'src/core/i18n/names.ts: "Türkçe" (removed locale)',

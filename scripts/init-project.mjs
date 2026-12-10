@@ -519,8 +519,22 @@ export function findResidue(
     patterns.push([`${previousIdentity.cookiePrefix}-tips`, 'starter identity']);
   }
   const findings = [];
+  // The lockfile names optional peers of kept packages (for example next's optional
+  // @opentelemetry/api peer), so it is checked for direct dependencies instead of text.
+  const lockFile = path.join(project, 'package-lock.json');
+  if (existsSync(lockFile)) {
+    const root = readJson(lockFile).packages?.[''] ?? {};
+    const direct = { ...root.dependencies, ...root.devDependencies };
+    for (const name of removed) {
+      for (const dependency of manifest.modules[name].packages ?? []) {
+        if (dependency in direct) {
+          findings.push(`package-lock.json: "${dependency}" is still a direct dependency`);
+        }
+      }
+    }
+  }
   for (const file of walk(project)) {
-    if (!isTextFile(file) || isSetupOnly(file)) continue;
+    if (!isTextFile(file) || isSetupOnly(file) || file === 'package-lock.json') continue;
     const text = removeSetupBlocks(readFileSync(path.join(project, file), 'utf8'));
     for (const [pattern, kind] of patterns) {
       if (text.includes(pattern)) findings.push(`${file}: "${pattern}" (${kind})`);
