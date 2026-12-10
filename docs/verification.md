@@ -1,0 +1,104 @@
+# Phase 2 verification record
+
+Evidence for the Phase 2 acceptance checks (engineering-standards
+`docs/phases/phase-2-nextjs-starter.md`). Template-only: initialization removes this file.
+
+- Date: 2026-12-10. Machine: Apple M5 (arm64), macOS (Darwin 27.0.0).
+- Tools: Node.js 26.15.0, npm 11.21.3, Docker 29.8.2, Playwright 1.65.2 driving the installed
+  Google Chrome 158.0.8127.108 (`PLAYWRIGHT_CHANNEL=chrome`; Playwright's bundled Chromium was not
+  downloaded), Gitleaks 8.30.1 and actionlint 1.7.12 (Docker images), Renovate 45.28.0 validator.
+- Key packages: next 16.5.1, react 19.3.1, typescript 6.0.3, eslint 10.16.0, next-intl 4.17.2,
+  tailwindcss 4.3.5, vitest 5.1.2, knip 6.55.0.
+
+**PASS** = run on this machine and passed. **OPEN** = a recorded gate, not a failure.
+**NOT RUN** = not executed; no result is claimed.
+
+Full-profile build, Playwright and Docker ran at `88853a2`. Later commits changed only comments,
+one test's sample path, initialization scripts, CI/Compose/Renovate files and documentation;
+`npm run validate` was re-run at `f58f289`. The fresh minimal-profile initialization ran from
+`9eef35d`; `f58f289` changed only comments and moved two documentation sentences into a `@setup`
+block.
+
+## Summary
+
+| Milestone | Check                                                                                                                                          | Result  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 2.1       | `npm ci` from the lockfile after deleting `node_modules`: no `--force`, no `--legacy-peer-deps`, no peer warnings                              | PASS    |
+| 2.1       | `npm run lint` uses the ESLint CLI (A-NX2); `npm run validate` (full profile)                                                                  | PASS    |
+| 2.2       | Invalid configuration stops the server with exit 1 and a fatal JSON line (standalone and Docker)                                               | PASS    |
+| 2.2       | `process.env` restricted by ESLint; translation parity test                                                                                    | PASS    |
+| 2.3       | Playwright: `/`, `/tr`, language switch, `lang`, `Accept-Language: tr` redirect                                                                | PASS    |
+| 2.4       | A-NX1: `functions-config-manifest.json` lists `/_middleware` with `runtime: nodejs`; no Edge middleware                                        | PASS    |
+| 2.4       | CSP contains a fresh nonce per response and no `unsafe-eval` in production (Playwright)                                                        | PASS    |
+| 2.4       | Cross-origin `POST` to a Route Handler answers `403` (Vitest and Playwright)                                                                   | PASS    |
+| 2.5       | Feedback form: valid, invalid and server-rejected submissions; server validation without the client                                            | PASS    |
+| 2.6       | Cookie codec unit tests including tamper and wrong key                                                                                         | PASS    |
+| 2.6       | Integration tests against the real stub over HTTP (refresh, concurrency, superseded, reused, invalid, sign-out)                                | PASS    |
+| 2.6       | Playwright: sign-in, account, transparent refresh, concurrent tabs, sign-out, invalid credentials, revoked session, cross-origin action replay | PASS    |
+| 2.7       | Behavioral tests for query, state, uploads and telemetry; span exported to a local OTLP HTTP receiver                                          | PASS    |
+| 2.8       | Init unit tests: input rules, markers, residue, identity, refusals (no commit, dirty tree, untracked file, re-run)                             | PASS    |
+| 2.8       | Fresh minimal initialization (all modules and Turkish removed, non-default identity): validate, build, Playwright                              | PASS    |
+| 2.9       | Coverage ≥ 80% lines and branches for `src/core` and `src/features`; Playwright on both profiles                                               | PASS    |
+| 2.10      | Image builds and runs non-root; `HEALTHCHECK` healthy; `/api/health` `200` with the security headers                                           | PASS    |
+| 2.10      | `docker compose config`                                                                                                                        | PASS    |
+| 2.10      | `docker compose up`                                                                                                                            | NOT RUN |
+| 2.11      | actionlint; `renovate-config-validator --strict`                                                                                               | PASS    |
+| 2.11      | Gitleaks over full history; `npm audit --omit=dev --audit-level=high`; `npm audit signatures`                                                  | PASS    |
+| 2.11      | The GitHub Actions workflow on GitHub                                                                                                          | NOT RUN |
+| 2.11      | Independent review                                                                                                                             | NOT RUN |
+| G-NX1     | Next.js security release announced for 2026-12-15 on 16.5.x; `next@latest` is still 16.5.1                                                     | OPEN    |
+
+## Full profile
+
+- `npm ci`: 502 packages, 0 vulnerabilities, no warnings.
+- `npm run validate` at `f58f289`: Prettier, ESLint (zero warnings), `next typegen` and `tsc`,
+  Knip, Vitest 24 files and 177 tests (statements 95.77%, branches 90.63%, functions 95.55%, lines
+  96.94%), script tests 46.
+- `npm run build`: 12 dynamic routes, no warnings; `prepare-standalone` copied the assets.
+- `npm run test:e2e`: 54 passed (27 tests × desktop and Pixel 7 projects), three consecutive runs
+  without a failure before the final run. Every test fails on any console error or CSP violation;
+  axe (WCAG 2.2 A/AA) ran on every page, in light and dark schemes.
+- `npm audit --omit=dev --audit-level=high` and `npm audit`: 0 vulnerabilities.
+  `npm audit signatures`: 508 packages with verified registry signatures, 271 with verified
+  attestations. Gitleaks: no leaks in 10 commits.
+
+## Minimal profile
+
+From a fresh clone at `9eef35d`, `npm ci`, then
+`node scripts/init-project.mjs --config .github/ci/init-minimal.json`:
+
+- Steps 1–8 passed; step 6 ran `npm run validate` in staging and found no residue.
+- `.starter-kit.json`: profile `minimal`, modules `[]`, locales `["en"]`. `site.identity.json`:
+  "Açık Portal", `https://portal.acme.dev`, prefix `acme`. `package.json`: `acme-portal` 0.1.0,
+  author and LICENSE holder "Acme Field Services Ltd". Setup-only files, the `init` script and
+  `.github/ci` were removed.
+- Runtime dependencies left: 14 core packages; no OpenTelemetry, TanStack Query, Zustand or Axios.
+- `npm run validate`: 12 files, 71 tests (statements 97.71%, branches 91.51%), no script tests
+  remain. `npm run build`: core routes only. Playwright: 18 passed.
+- Docker image without `SITE_URL`: healthy (the identity's `siteUrl` is the production default),
+  title "Açık Portal", `/tr` answers 404.
+- An earlier fresh run from `88853a2` was refused at step 6 with nine residue findings (unmarked lines in
+  CI, Compose, Playwright, Renovate, a core test and the architecture page); they were fixed in
+  `9eef35d` before the passing run. The working tree was not changed by the refused run.
+
+## Defects found by these checks and fixed
+
+| Found by                       | Defect                                                                                                    | Fix                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Production build               | Node-only code reached the Edge instrumentation bundle; next-intl request config reached Route Handlers   | Split instrumentation; pure localized paths              |
+| Smoke test                     | A signed-out `/account` answered `200` with a client redirect (inside `loading.tsx`)                      | `(protected)` route group without a loading boundary     |
+| Smoke test                     | Server rendering touched Node.js 26's experimental `localStorage`                                         | Zustand storage reads `window.localStorage`              |
+| Playwright                     | Refresh loop when the API rejects an unexpired access token                                               | Refresh route verifies, refreshes, then ends the session |
+| Playwright                     | `instanceof AppError` failed across route bundles (session refresh reported "unavailable")                | Registered-symbol brand                                  |
+| Playwright (CSP console check) | Theme provider used later RSC payloads' nonce; its inline style was blocked after Server Action redirects | Document nonce read from the DOM                         |
+| Minimal initialization         | Lint ran before `next typegen` on a fresh checkout; constant comparison with one locale; module residue   | `lint` runs typegen; widened locale; markers             |
+| Docker on loopback `HOSTNAME`  | Standalone server redirects in a loop with `HOSTNAME=127.0.0.1`                                           | Image uses `0.0.0.0`; documented (ADR-0007)              |
+
+## Not run
+
+- `docker compose up` (the same image and options were run with `docker run`; the Compose file
+  was validated with `docker compose config`).
+- Playwright's bundled Chromium, Firefox and WebKit; Linux. CI installs Chromium on Ubuntu.
+- The GitHub Actions workflow on GitHub (no remote exists).
+- An OpenTelemetry Collector (the exporter was verified against a local OTLP HTTP receiver).
+- The independent review.
