@@ -1,6 +1,6 @@
 import identity from '../../../site.identity.json';
 
-/** Project identity written by `npm run init` (site.identity.json). Not configuration. */
+/** Project identity (site.identity.json), set when the project is initialized. Not configuration. */
 export const site = {
   displayName: identity.displayName,
   /**

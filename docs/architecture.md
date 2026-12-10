@@ -133,9 +133,14 @@ Optional modules are registered on lines tagged `@module <name>` in the composit
 `src/app/features.ts` (messages), `src/app/[locale]/layout.tsx` (header actions, wrappers),
 `src/app/_components/providers.tsx` (client providers), `src/app/[locale]/(main)/page.tsx` (home
 sections), `src/instrumentation-node.ts` (configuration checks, services) and `src/proxy.ts`.
+
+<!-- @setup:start -->
+
 `starter.modules.json` lists each module's paths, packages, scripts and environment variables.
-Removing a module deletes those and the tagged lines; the build and tests then prove nothing else
-depended on it.
+Removing a module at initialization deletes those and the tagged lines; the build and tests then
+prove nothing else depended on it.
+
+<!-- @setup:end -->
 
 ## Tests
 
