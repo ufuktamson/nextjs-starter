@@ -18,7 +18,8 @@ export function safeReturnTo(value: unknown): string {
   if (value.includes('\\') || hasControlCharacter(value)) return '/';
   try {
     const url = new URL(value, BASE);
-    if (url.origin !== BASE || url.pathname.startsWith('/api/')) return '/';
+    if (url.origin !== BASE || url.pathname.startsWith('//') || /^\/api(?:\/|$)/.test(url.pathname))
+      return '/';
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return '/';

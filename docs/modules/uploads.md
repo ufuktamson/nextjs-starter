@@ -6,9 +6,10 @@ Nothing is stored.
 - Client: `src/features/uploads/client`. Axios reports upload progress, which native `fetch`
   cannot ([ADR-0006](../adr/0006-axios-only-for-upload-progress.md)); it is used only here.
 - Server: `POST /api/uploads` (`src/features/uploads/server/handle-upload.ts`):
-  1. rejects requests from another origin (`403`);
-  2. rejects bodies over the limit before parsing them when `Content-Length` says so, and checks
-     the parsed file's size again (`413`); requests that are not `multipart/form-data` get `415`;
+  1. compares the complete browser Origin with the public `SITE_URL` origin (`403` on mismatch);
+  2. caps streamed bytes before parsing, including when `Content-Length` is absent or inaccurate.
+     It caps the file again after parsing (`413`) and rejects multiple file fields (`422`).
+     Requests with a non-multipart content type get `415`;
   3. accepts PNG, JPEG, WebP, PDF and plain text up to 2 MB, and checks that the content matches
      the declared type by its signature (`415` otherwise);
   4. answers the name, size, type and SHA-256.

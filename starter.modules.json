@@ -50,7 +50,8 @@
         "docs/modules/auth.md",
         "docs/adr/0003-encrypted-cookie-session-with-refresh-route.md",
         "docs/adr/0004-local-auth-stub-server.md",
-        "docs/adr/0005-hand-written-contract-types-with-a-contract-test.md"
+        "docs/adr/0005-hand-written-contract-types-with-a-contract-test.md",
+        "docs/adr/0008-auth-session-generations.md"
       ],
       "packages": [],
       "scripts": ["auth:stub"],

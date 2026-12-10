@@ -15,7 +15,7 @@ import { safeReturnTo } from '../return-to';
 import { registerSchema, signInSchema, type AuthActionResult, type AuthFailure } from '../schemas';
 import { getAuthApi } from './auth-service';
 import { sessionFromTokens } from './session-codec';
-import { clearSession, readSession, writeSession } from './session-store';
+import { activateSession, clearSession, readSession } from './session-store';
 
 async function requestContext(): Promise<{ log: Logger; requestId: string | null }> {
   return {
@@ -64,13 +64,13 @@ const returnToOf = (input: unknown): string =>
 async function startSession(pair: TokenPair, log: Logger, requestId: string | null) {
   const api = getAuthApi();
   const user = await api.getCurrentUser(pair.accessToken, requestId);
-  const previous = await readSession();
+  const previous = await readSession(true);
   if (previous) {
     await api.revokeSession(previous.refreshToken, requestId).catch((error: unknown) => {
       log.warn('previous session revoke failed', { userId: previous.userId, error });
     });
   }
-  await writeSession(sessionFromTokens(pair, user.id));
+  await activateSession(sessionFromTokens(pair, user.id));
   log.info('signed in', { userId: user.id, replacedUserId: previous?.userId });
 }
 
@@ -124,7 +124,7 @@ export async function register(input: unknown): Promise<AuthActionResult> {
  */
 export async function signOut(formData: FormData): Promise<void> {
   const { log, requestId } = await requestContext();
-  const session = await readSession();
+  const session = await readSession(true);
   if (session) {
     await getAuthApi()
       .revokeSession(session.refreshToken, requestId)

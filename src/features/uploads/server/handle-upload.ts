@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import { getServerEnv } from '@/core/config/env.server';
 import { problemResponse } from '@/core/errors/problem';
 import { getLogger } from '@/core/logging/logger';
 import { REQUEST_ID_HEADER } from '@/core/logging/request-id';
@@ -10,7 +11,29 @@ import { isSameOriginRequest } from '@/core/security/origin';
 import { isAllowedType, MAX_UPLOAD_BYTES, type UploadResult, type UploadType } from '../limits';
 
 /** Multipart framing allowance on top of the file size limit. */
-const ENVELOPE_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 64 * 1024;
+
+/** Bound actual bytes even when Content-Length is missing or wrong. */
+async function readBody(body: ReadableStream<Uint8Array>): Promise<Buffer<ArrayBuffer> | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, size);
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        // Cancel without waiting for any other branch of Next.js's cloned request.
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
   signature.every((value, index) => bytes[offset + index] === value);
@@ -55,24 +78,31 @@ export async function handleUpload(request: Request): Promise<Response> {
   const problem = (status: number, code: string, title: string) =>
     problemResponse({ status, code, title, ...(requestId ? { requestId } : {}) });
 
-  if (!isSameOriginRequest(request)) {
+  if (!isSameOriginRequest(request, getServerEnv().SITE_URL)) {
     log.warn('upload rejected', { reason: 'cross-origin' });
     return problem(403, 'CROSS_ORIGIN_REQUEST', 'Cross-origin request rejected');
   }
   const declaredLength = Number(request.headers.get('content-length') ?? Number.NaN);
-  if (declaredLength > MAX_UPLOAD_BYTES + ENVELOPE_BYTES) {
+  if (declaredLength > MAX_BODY_BYTES) {
     return problem(413, 'FILE_TOO_LARGE', 'File too large');
   }
-  if (!request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+  const contentType = request.headers.get('content-type');
+  if (!contentType?.startsWith('multipart/form-data')) {
     return problem(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected multipart/form-data');
   }
+  if (!request.body) return problem(400, 'MALFORMED_REQUEST', 'Malformed multipart body');
 
-  let file: FormDataEntryValue | null;
+  let form: FormData;
   try {
-    file = (await request.formData()).get('file');
+    const body = await readBody(request.body);
+    if (!body) return problem(413, 'FILE_TOO_LARGE', 'File too large');
+    form = await new Response(body, { headers: { 'content-type': contentType } }).formData();
   } catch {
     return problem(400, 'MALFORMED_REQUEST', 'Malformed multipart body');
   }
+  const files = [...form.values()].filter((entry) => entry instanceof File);
+  if (files.length > 1) return problem(422, 'FILE_REQUIRED', 'Exactly one file is allowed');
+  const file = form.get('file');
   if (!(file instanceof File) || file.size === 0) {
     return problem(422, 'FILE_REQUIRED', 'A non-empty file field is required');
   }

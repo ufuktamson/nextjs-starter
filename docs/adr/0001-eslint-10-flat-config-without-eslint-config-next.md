@@ -1,6 +1,6 @@
 # ADR-0001: ESLint 10 flat config without `eslint-config-next`
 
-- Status: Proposed (implements engineering-standards ADR-0015, which awaits owner review; follows the precedent of ADR-0014)
+- Status: Accepted (engineering-standards ADR-0015 approved by the owner on 2026-12-11)
 - Date: 2026-12-10
 - Scope: nextjs-starter
 
@@ -20,8 +20,7 @@ require `--legacy-peer-deps`, which the dependency policy forbids.
 `core-web-vitals`, `eslint-plugin-react-hooks` recommended (including React Compiler checks) and
 `eslint-config-prettier`. Repository rules add the layer boundaries and the environment-variable
 rules. Lint runs through the ESLint CLI (`next lint` no longer exists) with `--max-warnings=0`,
-after `next typegen` so that route types exist on a fresh checkout. Accessibility, which
-`jsx-a11y` would have checked statically, is checked at runtime by axe in every Playwright test.
+after `next typegen` so that route types exist on a fresh checkout. Playwright runs axe on the rendered example pages.
 
 ## Alternatives considered
 
@@ -30,6 +29,9 @@ after `next typegen` so that route types exist on a fresh checkout. Accessibilit
 
 ## Consequences
 
-Rules from `eslint-plugin-react`, `import` and `jsx-a11y` are missing; TypeScript, the React Hooks
-and Next.js rules and the axe checks cover most of them. Revisit when those plugins accept ESLint
-10 (Renovate reports their releases).
+Static checks from `eslint-plugin-react` (including JSX keys), `eslint-plugin-import` (including
+import ordering and resolution rules) and `eslint-plugin-jsx-a11y` are absent. The direct Next.js
+presets preserve Next.js-specific checks, and React Hooks rules cover hooks and compiler
+constraints. TypeScript and the production build check imports, the project ESLint rule checks
+layer boundaries, and axe checks rendered accessibility. These checks cover different failure
+modes. Revisit the wrapper when the peer conflict is resolved.

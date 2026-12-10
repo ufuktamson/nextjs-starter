@@ -15,7 +15,7 @@ import {
   withSession,
 } from './auth-service';
 import { isAccessTokenExpired } from './session-codec';
-import { clearSession, readSession } from './session-store';
+import { endCredential, readSession } from './session-store';
 
 /** A relative redirect: the browser resolves it against the URL it requested. */
 const seeOther = (location: string): Response =>
@@ -36,8 +36,7 @@ async function isAccessTokenAccepted(token: string, requestId: string | null): P
  * GET /api/auth/refresh?returnTo=<path>. Server Components cannot set cookies, so when they find
  * an expired access token they redirect here (security.md#web). This handler rotates the tokens,
  * sets the cookie and redirects back. If a concurrent request won the rotation
- * (REFRESH_TOKEN_SUPERSEDED), it redirects to itself once so that the browser retries with the
- * cookie the winner set. The GET only ever rotates the caller's own tokens and reveals nothing.
+ * (REFRESH_TOKEN_SUPERSEDED), it redirects to itself once so that the browser can present the winner's cookie. The GET only ever rotates the caller's own tokens and reveals nothing.
  *
  * Server Components also come here when the API rejected an access token that has not expired
  * yet (revocation, key rotation, clock skew). Such a token is checked first: an accepted one is
@@ -59,19 +58,19 @@ export async function handleRefreshRequest(request: Request): Promise<Response> 
     if (unexpired && (await isAccessTokenAccepted(session.accessToken, requestId))) {
       return seeOther(returnTo);
     }
-    const next = await refreshStoredSession(session, requestId);
+    // A follow-up carries the browser's latest cookie. Never rotate again on that retry.
+    if (retried) return seeOther(signInPath(locale, returnTo));
+    const { session: next, ownsWrite } = await refreshStoredSession(session, requestId);
     if (unexpired && !(await isAccessTokenAccepted(next.accessToken, requestId))) {
-      await clearSession();
+      await endCredential(next);
       throw new SessionEndedError('ACCESS_TOKEN_INVALID');
     }
+    if (!ownsWrite) return seeOther(refreshPath(returnTo, true));
     log.info('session refreshed', { userId: session.userId });
     return seeOther(returnTo);
   } catch (error) {
     if (error instanceof SessionSupersededError) {
-      if (!retried) return seeOther(refreshPath(returnTo, true));
-      await clearSession();
-      log.warn('session ended', { userId: session.userId, reason: 'REFRESH_TOKEN_SUPERSEDED' });
-      return seeOther(signInPath(locale, returnTo));
+      return seeOther(refreshPath(returnTo, true));
     }
     if (error instanceof SessionEndedError) {
       log.warn('session ended', { userId: session.userId, reason: error.reason });
@@ -98,6 +97,14 @@ export async function handleSessionRequest(request: Request): Promise<Response> 
       { headers: { 'cache-control': 'private, no-store' } },
     );
   } catch (error) {
+    if (error instanceof SessionSupersededError) {
+      return problemResponse({
+        title: 'Session refresh in progress',
+        status: 409,
+        code: 'REFRESH_TOKEN_SUPERSEDED',
+        ...(requestId ? { requestId } : {}),
+      });
+    }
     if (error instanceof SessionEndedError) {
       return problemResponse({
         title: 'Not signed in',

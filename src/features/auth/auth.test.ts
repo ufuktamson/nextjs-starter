@@ -99,8 +99,11 @@ describe('refresh coordinator', () => {
     release(pair('new'));
     const [first, second, third] = await results;
     expect(call).toHaveBeenCalledTimes(1);
-    expect(second).toBe(first);
-    expect(third).toBe(first);
+    expect([first, second, third]).toEqual([
+      { pair: pair('new'), ownsWrite: true },
+      { pair: pair('new'), ownsWrite: false },
+      { pair: pair('new'), ownsWrite: false },
+    ]);
   });
 
   it('gives late callers with the old token the rotated pair for ten seconds only', async () => {
@@ -109,9 +112,12 @@ describe('refresh coordinator', () => {
     const call = vi.fn((token: string) => Promise.resolve(pair(`${token}-${String(now)}`)));
     const first = await coordinator.refresh('rt_old', call);
     now = 9_000;
-    expect(await coordinator.refresh('rt_old', call)).toBe(first);
+    expect(await coordinator.refresh('rt_old', call)).toEqual({
+      pair: first.pair,
+      ownsWrite: false,
+    });
     now = 10_001;
-    expect(await coordinator.refresh('rt_old', call)).not.toBe(first);
+    expect((await coordinator.refresh('rt_old', call)).pair).not.toBe(first.pair);
     expect(call).toHaveBeenCalledTimes(2);
   });
 
@@ -122,8 +128,8 @@ describe('refresh coordinator', () => {
       coordinator.refresh('rt_alice', call),
       coordinator.refresh('rt_bob', call),
     ]);
-    expect(a.accessToken).toBe('at_rt_alice');
-    expect(b.accessToken).toBe('at_rt_bob');
+    expect(a.pair.accessToken).toBe('at_rt_alice');
+    expect(b.pair.accessToken).toBe('at_rt_bob');
   });
 
   it('does not remember failures', async () => {
@@ -132,7 +138,7 @@ describe('refresh coordinator', () => {
     await expect(coordinator.refresh('rt_x', failing)).rejects.toThrow('down');
     const working = vi.fn(() => Promise.resolve(pair('ok')));
     await expect(coordinator.refresh('rt_x', working)).resolves.toMatchObject({
-      accessToken: 'at_ok',
+      pair: { accessToken: 'at_ok' },
     });
   });
 });
@@ -146,6 +152,8 @@ describe('return paths', () => {
     ['https://evil.example', '/'],
     ['javascript:alert(1)', '/'],
     ['/account\n', '/'],
+    ['/a/%2e%2e//evil.example/path', '/'],
+    ['/api?foo=bar', '/'],
     ['/api/auth/refresh?returnTo=/', '/'],
     [undefined, '/'],
     [['/a', '/b'], '/'],
@@ -180,6 +188,21 @@ describe('auth configuration', () => {
     expect(first.ephemeralSecret).toBe(true);
     expect(first.sessionSecret).toHaveLength(32);
     expect(second.sessionSecret.equals(first.sessionSecret)).toBe(true);
+  });
+
+  it.each([
+    (key: string) => `!${key}`,
+    (key: string) => `${key}=`,
+    (key: string) => `${key.slice(0, -1)}F`,
+    () => Buffer.alloc(32, 255).toString('base64'),
+  ])('rejects noncanonical encodings', (alter) => {
+    expect(() =>
+      readAuthConfig({
+        NODE_ENV: 'production',
+        AUTH_API_URL: 'https://api.example.com',
+        SESSION_SECRET: alter(productionSecret),
+      }),
+    ).toThrow('SESSION_SECRET');
   });
 
   it('requires the API URL and a secret of at least 32 bytes in production', () => {

@@ -17,20 +17,22 @@ tokens. Removable at initialization; it adds no package.
 All API calls use native `fetch` with `cache: 'no-store'`, a timeout and the request ID
 (`src/features/auth/api/auth-api.ts`).
 
-## Session cookie
+## Session cookies
 
-- One cookie, `__Host-<cookiePrefix>-session` (`site.identity.json`): `HttpOnly`, `Secure`,
-  `SameSite=Lax`, `Path=/`, no `Domain`, expiring with the refresh token. The `__Host-` prefix
-  stops subdomains from setting it.
-- The value is the token pair, user ID and expiry times, encrypted with AES-256-GCM
-  (`v1.<iv>.<ciphertext+tag>`). The key is derived with HKDF from `SESSION_SECRET`; the cookie name
-  is authenticated data, so a value cannot be moved to another cookie. Tampered, truncated or
-  wrongly keyed values read as "signed out".
-- Tokens never reach browser JavaScript. Client Components ask `/api/auth/session` for the user.
-- `SESSION_SECRET` is required in production. Elsewhere a random key per server process is used,
-  so development sessions end when the server restarts. No default secret exists anywhere.
-- Browsers treat `http://localhost` as a secure context, so the `Secure` cookie works in
-  development and Playwright without TLS.
+- The browser's active generation is selected by `__Host-<cookiePrefix>-session`. Only sign-in,
+  registration and sign-out Server Actions can change this selector.
+- A separate `__Host-` cookie named for that generation holds the token pair, user ID and expiry
+  times. It uses AES-256-GCM with a fresh random nonce and a key derived with HKDF from
+  `SESSION_SECRET`. The cookie name is authenticated data, which binds the credential to its
+  generation. Credentials expire with the refresh token. The selector lasts at most 30 days.
+- Both use `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` and no `Domain`. Browser JavaScript only
+  receives the public user from `/api/auth/session`. On `http://localhost`, Chromium accepts the
+  `Secure` cookies for development and Playwright.
+- Only the request that won a rotation can rewrite its generation's credential. Delayed
+  responses for a previous generation can leave an inert cookie until it expires or the next
+  sign-in or sign-out cleans it up. They cannot restore the previous selector.
+- `SESSION_SECRET` is required in production. Development defaults to a random per-process key.
+  Changing the key or upgrading from the older single-cookie format requires signing in again.
 
 ## Who refreshes
 
@@ -47,24 +49,26 @@ Server Components cannot set cookies, so they never refresh:
 Route Handlers and Server Actions use `withSession`, which refreshes in place and retries an
 operation once after `ACCESS_TOKEN_INVALID`.
 
-Refresh outcomes follow the contract's client behavior:
+Refresh outcomes follow the shared API contract:
 
-| API answer                          | Result                                                                                                                                                                           |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New token pair                      | Cookie rewritten                                                                                                                                                                 |
-| `REFRESH_TOKEN_SUPERSEDED`          | Another request rotated first: re-read the cookie once; the refresh route redirects to itself once (`retried=1`) so the browser sends the winner's cookie; then the session ends |
-| `REFRESH_TOKEN_INVALID`, `…_REUSED` | Cookie cleared, sign-in page                                                                                                                                                     |
-| Network error or 5xx                | Session kept; sign-in page with `reason=unavailable`                                                                                                                             |
+| API answer                                      | Result                                                                                                                                                                                                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New token pair                                  | The winning request updates its generation's credential. Waiting requests can use the result without writing it.                                                                                                                                    |
+| `REFRESH_TOKEN_SUPERSEDED`                      | The page flow requests a fresh browser snapshot once (`retried=1`). Without an accepted credential it goes to sign-in. The session endpoint returns a recoverable `409`. Neither path clears cookies or retries the same rotation on the follow-up. |
+| `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_REUSED` | A marker retires only the presented generation and refresh token. The page goes to sign-in and the session endpoint returns `401`. A successor credential is unaffected by the marker.                                                              |
+| Network error or 5xx                            | Session kept. The page goes to sign-in with `reason=unavailable`.                                                                                                                                                                                   |
 
-**Concurrency:** refreshes are single-flight per refresh token within the server process (keyed by
-a SHA-256 of the token), with a 10-second memo of the result, so parallel requests and tabs share
-one rotation. Across several server instances, `REFRESH_TOKEN_SUPERSEDED` and the API's reuse
-grace window handle the race.
+**Deployment scope:** use one Next.js process with auth enabled. The process shares a refresh per
+token and briefly remembers successful results for waiters. Separate processes have independent
+coordinators. The shared API allows one winner, returns `SUPERSEDED` within its grace window, and
+can revoke the family on stale reuse after that window. Across instances the browser can still
+need to sign in again. Replica-wide single-flight requires shared coordination and verification.
 
 ## Account isolation
 
-- Signing in or registering revokes the token family of any previous session in the same browser,
-  whichever account it belonged to; one browser never holds two families.
+- Signing in or registering creates a new generation and attempts to revoke the previous
+  family's refresh tokens. Sign-out clears the selector even if upstream revocation fails.
+  The API contract bounds the remaining lifetime of access tokens already issued.
 - The layout wraps the client tree in `AccountBoundary`, keyed by an opaque hash of the user ID:
   when the account changes, client state (including the query cache) is discarded.
 
@@ -73,14 +77,14 @@ grace window handle the race.
 Server Actions are protected by Next.js's Origin check (Playwright replays the sign-in action from
 another origin and expects a rejection). The refresh route is a `GET` that only rotates the
 caller's own tokens and returns to a validated same-origin path (`safeReturnTo` rejects absolute,
-protocol-relative, backslash and `/api/` targets).
+protocol-relative, backslash and API targets, including after path normalization).
 
 ## Configuration
 
-| Variable         | Default (development and tests) | Production                     |
-| ---------------- | ------------------------------- | ------------------------------ |
-| `AUTH_API_URL`   | `http://127.0.0.1:4010`         | Required, absolute URL         |
-| `SESSION_SECRET` | Random per process              | Required, 32+ bytes, base64url |
+| Variable         | Default (development and tests) | Production                                        |
+| ---------------- | ------------------------------- | ------------------------------------------------- |
+| `AUTH_API_URL`   | `http://127.0.0.1:4010`         | Required, absolute URL                            |
+| `SESSION_SECRET` | Random per process              | Required, 32+ bytes, canonical unpadded base64url |
 
 ## Local stub
 
@@ -88,7 +92,7 @@ protocol-relative, backslash and `/api/` targets).
 `http://127.0.0.1:4010` with the demo user `demo@example.com` / `demo-password`. It implements the
 contract, including rotation, reuse detection with a grace window and rate limiting. With
 `AUTH_STUB_CONTROL=true` it also offers `POST /__stub/access-tokens/expire`, which Playwright uses
-to test refresh. It is never bundled and never for production
+to expire access tokens for a single test account. It is never bundled and never for production
 ([ADR-0004](../adr/0004-local-auth-stub-server.md)).
 
 ## Contract types
@@ -105,7 +109,7 @@ to test refresh. It is never bundled and never for production
   account isolation, sign-out, unavailable API.
 - Playwright: protected redirect, sign-in, cookie attributes, validation and credential errors,
   registration, sign-out, transparent refresh, concurrent tabs, revoked previous session,
-  cross-origin action replay.
+  delayed refresh after sign-out or account switch, cross-origin action replay.
 
 ## Removing it
 

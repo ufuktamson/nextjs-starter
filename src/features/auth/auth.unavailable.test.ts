@@ -6,8 +6,7 @@ import { nextHeadersMock, request, setEnv } from '@/test/next-request';
 import { createAuthStub, type AuthStub } from '../../../scripts/auth-stub-server.mjs';
 import { handleRefreshRequest, handleSessionRequest } from './server';
 import { register, signIn } from './server/actions';
-import { encodeSession } from './server/session-codec';
-import { readSession, SESSION_COOKIE } from './server/session-store';
+import { activateSession, readSession } from './server/session-store';
 
 vi.mock('next/headers', () => nextHeadersMock);
 
@@ -61,14 +60,14 @@ describe('when the API is unreachable', () => {
       refreshTokenExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       userId: 'user-x',
     };
-    request.cookies.set(SESSION_COOKIE, encodeSession(session, SECRET, SESSION_COOKIE));
+    await activateSession(session);
     const response = await handleRefreshRequest(
       new Request('http://localhost:3000/api/auth/refresh?returnTo=%2Faccount'),
     );
     expect(response.headers.get('location')).toBe(
       '/sign-in?returnTo=%2Faccount&reason=unavailable',
     );
-    expect(await readSession()).toEqual(session);
+    expect(await readSession()).toMatchObject(session);
   });
 
   it('answers 503 from the session Route Handler, without internal detail', async () => {
@@ -79,7 +78,7 @@ describe('when the API is unreachable', () => {
       refreshTokenExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       userId: 'user-x',
     };
-    request.cookies.set(SESSION_COOKIE, encodeSession(session, SECRET, SESSION_COOKIE));
+    await activateSession(session);
     const response = await handleSessionRequest(
       new Request('http://localhost:3000/api/auth/session'),
     );

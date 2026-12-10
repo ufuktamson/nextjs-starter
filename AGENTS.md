@@ -30,7 +30,7 @@ Starter only (removed by `npm run init`): `npm run init` initializes a project o
 
 ## Architecture rules
 
-- `src/app` (routes, composition root) → `src/features/*` → `src/core`. `core` never imports features or app; features never import `app`; features import each other only through their `index.ts`. ESLint (`no-restricted-imports`) enforces this.
+- `src/app` (routes, composition root) → `src/features/*` → `src/core`. `core` never imports features or app; features never import `app`; features import each other only through their `index.ts`. The ESLint project rule checks relative and aliased imports.
 - Server Components by default. Add `'use client'` only for interaction, browser APIs or client state, as low in the tree as possible. Server-only modules import `server-only`.
 - `process.env` is read only in `src/core/config/` and `src/features/*/config.ts` (and the literal `NEXT_RUNTIME` checks in `src/instrumentation.ts`), validated with Yup. `NEXT_PUBLIC_*` values are public and inlined at build time: static member access only.
 - Navigation uses `Link` and `usePathname` from `@/core/i18n`, never `next/link` directly, so locales are preserved.

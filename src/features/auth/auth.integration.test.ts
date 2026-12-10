@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '@/core/errors/app-error';
-import { nextHeadersMock, request, setEnv } from '@/test/next-request';
+import { isolatedRequest, nextHeadersMock, request, setEnv } from '@/test/next-request';
 import { testLocale } from '@/test/locales';
 import { redirectTarget } from '@/test/redirect';
 
@@ -11,11 +11,17 @@ import { createAuthStub, DEMO_USER, type AuthStub } from '../../../scripts/auth-
 import { AccountBoundary } from './components/account-boundary';
 import { handleRefreshRequest, handleSessionRequest } from './server';
 import { register, signIn, signOut } from './server/actions';
-import { getAuthApi } from './server/auth-service';
+import {
+  getAuthApi,
+  refreshStoredSession,
+  SessionEndedError,
+  SessionSupersededError,
+} from './server/auth-service';
 import { localizedPath } from './paths';
+import { createRefreshCoordinator } from './server/refresh-coordinator';
 import { requireUser } from './server/render';
-import { accountScope, decodeSession, encodeSession, type Session } from './server/session-codec';
-import { readSession, SESSION_COOKIE } from './server/session-store';
+import { accountScope, decodeSession, type Session } from './server/session-codec';
+import { readSession, SESSION_COOKIE, writeRefreshedSession } from './server/session-store';
 
 vi.mock('next/headers', () => nextHeadersMock);
 vi.mock('next-intl/server', async () => {
@@ -64,6 +70,14 @@ const stubCall = async (path: string, body?: unknown, headers: Record<string, st
 };
 const expireAccessTokens = () => stubCall('/__stub/access-tokens/expire');
 
+/** A browser applies Set-Cookie independently of which request started first. */
+function deliver(writes: typeof request.written) {
+  for (const [name, { value, options }] of writes) {
+    if (options.maxAge === 0) request.cookies.delete(name);
+    else request.cookies.set(name, value);
+  }
+}
+
 async function newUser() {
   counter += 1;
   const user = {
@@ -89,7 +103,15 @@ describe('sign-in Server Action', () => {
       signIn({ email: DEMO_USER.email, password: DEMO_USER.password, returnTo: '/account' }),
     );
     expect(target).toBe('/account');
-    const written = request.written.get(SESSION_COOKIE);
+    const selector = request.cookies.get(SESSION_COOKIE);
+    const credential = `${SESSION_COOKIE}-${selector ?? ''}`;
+    const written = request.written.get(credential);
+    expect(request.written.get(SESSION_COOKIE)?.options).toMatchObject({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+    });
     expect(SESSION_COOKIE).toBe('__Host-tamson-session');
     expect(written?.options).toMatchObject({
       httpOnly: true,
@@ -98,7 +120,7 @@ describe('sign-in Server Action', () => {
       path: '/',
     });
     expect(written?.value).not.toContain('at_');
-    const session = decodeSession(written?.value, SECRET, SESSION_COOKIE);
+    const session = decodeSession(written?.value, SECRET, credential);
     expect(session?.accessToken).toMatch(/^at_/);
   });
 
@@ -212,11 +234,14 @@ describe('GET /api/auth/session (refresh inside a Route Handler)', () => {
     // ACCESS_TOKEN_INVALID and the single retry boundary refreshes.
     const calls = stub.state.refreshCalls;
     const [first, second] = await Promise.all([
-      handleSessionRequest(get('/api/auth/session')),
-      handleSessionRequest(get('/api/auth/session')),
+      isolatedRequest(request.cookies, () => handleSessionRequest(get('/api/auth/session'))),
+      isolatedRequest(request.cookies, () => handleSessionRequest(get('/api/auth/session'))),
     ]);
-    expect([first.status, second.status]).toEqual([200, 200]);
+    expect([first.response.status, second.response.status]).toEqual([200, 200]);
     expect(stub.state.refreshCalls).toBe(calls + 1);
+    expect(first.written.size + second.written.size).toBe(1);
+    deliver(first.written);
+    deliver(second.written);
     const refreshed = await readSession();
     expect(refreshed?.refreshToken).not.toBe(user.session.refreshToken);
     expect(refreshed?.userId).toBe(user.session.userId);
@@ -225,10 +250,25 @@ describe('GET /api/auth/session (refresh inside a Route Handler)', () => {
   it('refreshes up front when the cookie says the access token expired', async () => {
     const user = await newUser();
     const expired: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
-    request.cookies.set(SESSION_COOKIE, encodeSession(expired, SECRET, SESSION_COOKIE));
+    await writeRefreshedSession(expired, user.session.generation);
     const response = await handleSessionRequest(get('/api/auth/session'));
     expect(response.status).toBe(200);
     expect((await readSession())?.accessToken).not.toBe(user.session.accessToken);
+  });
+
+  it('reports a superseded request as a recoverable conflict without mutating cookies', async () => {
+    const user = await newUser();
+    await stubCall('/v1/auth/sessions/refresh', { refreshToken: user.session.refreshToken });
+    await writeRefreshedSession(
+      { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() },
+      user.session.generation,
+    );
+    const losing = await isolatedRequest(request.cookies, () =>
+      handleSessionRequest(get('/api/auth/session')),
+    );
+    expect(losing.response.status).toBe(409);
+    expect(await losing.response.json()).toMatchObject({ code: 'REFRESH_TOKEN_SUPERSEDED' });
+    expect(losing.written.size).toBe(0);
   });
 
   it('answers 401 Problem Details without a session', async () => {
@@ -248,7 +288,7 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
   it('rotates an expired session, sets the cookie and returns to the page', async () => {
     const user = await newUser();
     const expired: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
-    request.cookies.set(SESSION_COOKIE, encodeSession(expired, SECRET, SESSION_COOKIE));
+    await writeRefreshedSession(expired, user.session.generation);
     const response = await handleRefreshRequest(
       get(`/api/auth/refresh?returnTo=${encoded('/account')}`),
     );
@@ -313,38 +353,40 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
       refreshToken: user.session.refreshToken,
     });
     const stale: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
-    request.cookies.set(SESSION_COOKIE, encodeSession(stale, SECRET, SESSION_COOKIE));
+    await writeRefreshedSession(stale, user.session.generation);
     const first = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount'));
     expect(location(first)).toBe('/api/auth/refresh?returnTo=%2Faccount&retried=1');
     // The browser now sends the cookie the winning response set.
     const winnerSession: Session = { ...user.session, ...winner.body };
-    request.cookies.set(SESSION_COOKIE, encodeSession(winnerSession, SECRET, SESSION_COOKIE));
+    await writeRefreshedSession(winnerSession, user.session.generation);
     const second = await handleRefreshRequest(
       get('/api/auth/refresh?returnTo=%2Faccount&retried=1'),
     );
     expect(location(second)).toBe('/account');
   });
 
-  it('on SUPERSEDED after the retry, ends the session instead of looping', async () => {
+  it('ends the redirect after one follow-up without retrying the old token', async () => {
     const user = await newUser();
     await stubCall('/v1/auth/sessions/refresh', { refreshToken: user.session.refreshToken });
-    const stale: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
-    request.cookies.set(SESSION_COOKIE, encodeSession(stale, SECRET, SESSION_COOKIE));
-    const response = await handleRefreshRequest(
-      get('/api/auth/refresh?returnTo=%2Faccount&retried=1'),
+    const stale = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
+    await writeRefreshedSession(stale, user.session.generation);
+    const calls = stub.state.refreshCalls;
+    const retry = await isolatedRequest(request.cookies, () =>
+      handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount&retried=1')),
     );
-    expect(location(response)).toBe('/sign-in?returnTo=%2Faccount');
-    expect(await readSession()).toBeNull();
+    expect(location(retry.response)).toBe('/sign-in?returnTo=%2Faccount');
+    expect(retry.written.size).toBe(0);
+    expect(stub.state.refreshCalls).toBe(calls);
   });
 
-  it('on REUSED (after the grace window) clears the session; the family is revoked', async () => {
+  it('on REUSED (after the grace window) retires the credential; the family is revoked', async () => {
     const user = await newUser();
     const rotated = await stubCall('/v1/auth/sessions/refresh', {
       refreshToken: user.session.refreshToken,
     });
     clock.now += 11_000;
     const stale: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
-    request.cookies.set(SESSION_COOKIE, encodeSession(stale, SECRET, SESSION_COOKIE));
+    await writeRefreshedSession(stale, user.session.generation);
     const response = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount'));
     expect(location(response)).toBe('/sign-in?returnTo=%2Faccount');
     expect(await readSession()).toBeNull();
@@ -352,6 +394,85 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
       refreshToken: rotated.body.refreshToken,
     });
     expect(victim.body.code).toBe('REFRESH_TOKEN_INVALID');
+  });
+});
+
+describe('browser response ordering', () => {
+  it.each(['sign-out', 'account switch'])(
+    'ignores an old refresh response after %s',
+    async (change) => {
+      const old = await newUser();
+      await expireAccessTokens();
+      const pending = await isolatedRequest(request.cookies, () =>
+        handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Faccount')),
+      );
+      expect(pending.response.headers.get('location')).toBe('/account');
+      expect(pending.written.size).toBe(1);
+      expect(pending.written.has(SESSION_COOKIE)).toBe(false);
+
+      const replacement = change === 'sign-out' ? null : await newUser();
+      if (!replacement) await redirectTarget(() => signOut(new FormData()));
+      deliver(pending.written);
+      expect((await readSession())?.userId ?? null).toBe(replacement?.session.userId ?? null);
+
+      const lookup = await handleSessionRequest(get('/api/auth/session'));
+      expect(lookup.status).toBe(replacement ? 200 : 401);
+      if (replacement)
+        expect(await lookup.json()).toMatchObject({ id: replacement.session.userId });
+      const reuse = await stubCall('/v1/auth/sessions/refresh', {
+        refreshToken: old.session.refreshToken,
+      });
+      expect(reuse.body.code).toBe('REFRESH_TOKEN_INVALID');
+    },
+  );
+
+  it('an independent losing coordinator cannot erase the winning credential', async () => {
+    const user = await newUser();
+    const incoming = new Map(request.cookies);
+    const calls = stub.state.refreshCalls;
+    const winner = await isolatedRequest(incoming, () =>
+      refreshStoredSession(user.session, null, createRefreshCoordinator()),
+    );
+    deliver(winner.written);
+
+    const loser = await isolatedRequest(incoming, async () => {
+      await expect(
+        refreshStoredSession(user.session, null, createRefreshCoordinator()),
+      ).rejects.toBeInstanceOf(SessionSupersededError);
+    });
+    expect(stub.state.refreshCalls).toBe(calls + 2);
+    expect(loser.written.size).toBe(0);
+    deliver(loser.written);
+    expect((await readSession())?.refreshToken).toBe(winner.response.session.refreshToken);
+  });
+
+  it('a terminal response retires only the credential sent by that request', async () => {
+    const user = await newUser();
+    const incoming = new Map(request.cookies);
+    const winner = await isolatedRequest(incoming, () =>
+      refreshStoredSession(user.session, null, createRefreshCoordinator()),
+    );
+    deliver(winner.written);
+    // An independent coordinator reaches the API after its grace period.
+    clock.now += 11_000;
+    const loser = await isolatedRequest(incoming, async () => {
+      await expect(
+        refreshStoredSession(user.session, null, createRefreshCoordinator()),
+      ).rejects.toBeInstanceOf(SessionEndedError);
+      expect(await readSession()).toBeNull();
+    });
+    deliver(loser.written);
+    expect((await readSession())?.refreshToken).toBe(winner.response.session.refreshToken);
+  });
+
+  it('normalizes the final redirect destination to a same-origin path', async () => {
+    await newUser();
+    const url = new URL('/api/auth/refresh', 'http://localhost:3000');
+    url.searchParams.set('returnTo', '/a/%2e%2e//outside.example/path');
+    const response = await handleRefreshRequest(new Request(url));
+    expect(new URL(response.headers.get('location') ?? '/bad', url).href).toBe(
+      'http://localhost:3000/',
+    );
   });
 });
 
@@ -375,7 +496,7 @@ describe('requireUser (Server Components never refresh)', () => {
     await expireAccessTokens();
     expect(await redirectTarget(requireUser)).toBe('/api/auth/refresh?returnTo=%2Faccount');
     const expired: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
-    request.cookies.set(SESSION_COOKIE, encodeSession(expired, SECRET, SESSION_COOKIE));
+    await writeRefreshedSession(expired, user.session.generation);
     expect(await redirectTarget(requireUser)).toBe('/api/auth/refresh?returnTo=%2Faccount');
     expect(request.written.size).toBe(writes);
   });

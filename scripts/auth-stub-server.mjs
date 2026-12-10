@@ -214,8 +214,13 @@ export function createAuthStub({
   };
 
   if (controlEnabled) {
-    routes['POST /__stub/access-tokens/expire'] = () => {
-      for (const record of state.accessTokens.values()) record.expiresAt = 0;
+    routes['POST /__stub/access-tokens/expire'] = (body) => {
+      const address = body?.email;
+      const user = state.users.get(address);
+      if (address !== undefined && !user) return problem(404, 'NOT_FOUND', 'Not found');
+      for (const record of state.accessTokens.values()) {
+        if (!user || record.userId === user.id) record.expiresAt = 0;
+      }
       return { status: 204 };
     };
   }

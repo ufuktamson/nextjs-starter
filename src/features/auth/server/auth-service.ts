@@ -4,11 +4,16 @@ import { isAppError } from '@/core/errors/app-error';
 
 import { createAuthApi, type AuthApi } from '../api/auth-api';
 import { getAuthConfig } from '../config';
-import { getRefreshCoordinator } from './refresh-coordinator';
+import { getRefreshCoordinator, type RefreshCoordinator } from './refresh-coordinator';
 import { isAccessTokenExpired, sessionFromTokens, type Session } from './session-codec';
-import { clearSession, readSession, writeSession } from './session-store';
+import {
+  endCredential,
+  readSession,
+  writeRefreshedSession,
+  type StoredSession,
+} from './session-store';
 
-/** The session cannot continue: the user must sign in again. The cookie is already cleared. */
+/** The session cannot continue: the user must sign in again. Only the failed credential is retired. */
 export class SessionEndedError extends Error {
   constructor(readonly reason: string) {
     super(`Session ended: ${reason}`);
@@ -40,47 +45,29 @@ export function getAuthApi(): AuthApi {
 }
 
 /**
- * Rotates the session's tokens and stores the new cookie. Only for Route Handlers and Server
- * Actions, which may set cookies. Outcomes follow api-contracts.md "Client behavior":
- * success stores the pair; SUPERSEDED re-reads the cookie once and uses it if it changed,
- * otherwise throws SessionSupersededError; INVALID or REUSED clears the session and throws
- * SessionEndedError. Network errors propagate as AppError and nothing is retried.
+ * Only the request that owns the successful rotation may write the new credential.
+ * Other requests can use the shared result without creating an out-of-order cookie write.
  */
 export async function refreshStoredSession(
-  session: Session,
+  session: StoredSession,
   requestId?: string | null,
-): Promise<Session> {
+  coordinator: RefreshCoordinator = getRefreshCoordinator(),
+): Promise<{ session: StoredSession; ownsWrite: boolean }> {
   try {
-    const pair = await getRefreshCoordinator().refresh(session.refreshToken, (token) =>
+    const { pair, ownsWrite } = await coordinator.refresh(session.refreshToken, (token) =>
       getAuthApi().refreshSession(token, requestId),
     );
     const next = sessionFromTokens(pair, session.userId);
-    await writeSession(next);
-    return next;
+    if (ownsWrite) await writeRefreshedSession(next, session.generation);
+    return { session: { ...next, generation: session.generation }, ownsWrite };
   } catch (error) {
     if (!isAppError(error)) throw error;
-    if (error.code === 'REFRESH_TOKEN_SUPERSEDED') {
-      const latest = await readSession();
-      if (latest && latest.refreshToken !== session.refreshToken && !isAccessTokenExpired(latest)) {
-        return latest;
-      }
-      throw new SessionSupersededError();
-    }
+    if (error.code === 'REFRESH_TOKEN_SUPERSEDED') throw new SessionSupersededError();
     if (error.code === 'REFRESH_TOKEN_INVALID' || error.code === 'REFRESH_TOKEN_REUSED') {
-      await clearSession();
+      await endCredential(session);
       throw new SessionEndedError(error.code);
     }
     throw error;
-  }
-}
-
-async function refreshOrEnd(session: Session, requestId?: string | null): Promise<Session> {
-  try {
-    return await refreshStoredSession(session, requestId);
-  } catch (error) {
-    if (!(error instanceof SessionSupersededError)) throw error;
-    await clearSession();
-    throw new SessionEndedError('REFRESH_TOKEN_SUPERSEDED');
   }
 }
 
@@ -95,12 +82,13 @@ export async function withSession<T>(
 ): Promise<T> {
   let session = await readSession();
   if (!session) throw new SessionEndedError('NO_SESSION');
-  if (isAccessTokenExpired(session)) session = await refreshOrEnd(session, requestId);
+  if (isAccessTokenExpired(session))
+    session = (await refreshStoredSession(session, requestId)).session;
   try {
     return await operation(session);
   } catch (error) {
     if (!isAppError(error) || error.code !== 'ACCESS_TOKEN_INVALID') throw error;
-    session = await refreshOrEnd(session, requestId);
+    session = (await refreshStoredSession(session, requestId)).session;
     return operation(session);
   }
 }

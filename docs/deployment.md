@@ -15,7 +15,7 @@ standalone folder is self-contained: copy it to the server and run it with Node.
 | `SITE_URL`                    | Public origin; required unless `site.identity.json` has a real `siteUrl`                                               |
 | `LOG_LEVEL`                   | Default `info`                                                                                                         |
 | `AUTH_API_URL`                | Required <!-- @module auth -->                                                                                         |
-| `SESSION_SECRET`              | Required: 32+ random bytes, base64url. Changing it signs everyone out <!-- @module auth -->                            |
+| `SESSION_SECRET`              | Required: 32+ random bytes, canonical unpadded base64url. Changing it signs everyone out <!-- @module auth -->         |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional <!-- @module telemetry -->                                                                                    |
 
 The server validates its configuration when it starts and exits with status 1 and a fatal JSON
@@ -43,12 +43,21 @@ runs as the `node` user, receives no secrets at build time, and has a `HEALTHCHE
 `/api/health`. `compose.yaml` runs the web app only, bound to `127.0.0.1`, with a read-only root
 filesystem, all capabilities dropped and `no-new-privileges`.
 
+<!-- @module auth:start -->
+
+Run one web process with authentication enabled. Workers and replicas do not share the refresh
+coordinator. See the [auth module](modules/auth.md#who-refreshes) for the grace-window limitation.
+For Compose, provide auth variables through its `.env` file. `AUTH_API_URL` must be reachable
+from inside the web container.
+<!-- @module auth:end -->
+
 ## Behind a reverse proxy
 
 - Terminate TLS at the proxy; the app sends HSTS, so serve it only over HTTPS in production.
-- Forward `Host` and `X-Forwarded-Proto` unchanged. Origin checks compare the `Origin` host with
-  `X-Forwarded-Host`, or `Host` when that is absent, so a proxy that rewrites `Host` must set
-  `X-Forwarded-Host` to the public host (and must not pass a client-supplied one through).
+- Set `SITE_URL` to the public HTTPS origin, including any non-default port. State-changing
+  Route Handlers compare the full browser Origin to this value.
+- Preserve the public host for Next.js Server Actions. When the proxy sets forwarded host or
+  protocol headers, replace any values sent by clients.
 - Forward `X-Request-Id` if the proxy creates one; the app keeps a well-formed incoming ID.
 - `/api/health` is a liveness check that needs no dependency.
 

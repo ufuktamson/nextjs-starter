@@ -102,3 +102,34 @@ From a fresh clone at `9eef35d`, `npm ci`, then
 - The GitHub Actions workflow on GitHub (no remote exists).
 - An OpenTelemetry Collector (the exporter was verified against a local OTLP HTTP receiver).
 - The independent review.
+
+## Independent review remediation (2026-12-11)
+
+The review of `8988f3f` identified two HIGH, three MEDIUM and three LOW findings. This checkpoint
+keeps the shared API contract and its token-family revocation semantics. The supported auth
+deployment uses one Node.js process. Results below supersede the historical entries for changed
+behavior.
+
+| Finding | Current evidence                                                                                                                                                                                                                                                                                      |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-2-1   | Vitest applies the original request's cookie output after logout and account switch. Playwright delivers the real refresh redirect last in Chromium and verifies the stale cookie arrived without restoring the old account.                                                                          |
+| R-2-2   | A real HTTP stub and independent coordinators exercise the winner, superseded loser and post-grace reuse. One writer stores the rotated credential. The losing request cannot erase the winner's cookie. Reuse can still revoke the family at the API. Distributed single-flight remains unsupported. |
+| R-2-3   | Vitest checks the final normalized redirect destination.                                                                                                                                                                                                                                              |
+| R-2-4   | Vitest covers streamed overage, missing or inaccurate declared length and multiple file fields. Compose returned 413 for an oversized streamed body.                                                                                                                                                  |
+| R-2-5   | Vitest covers wrong scheme and port, forged forwarded headers, and same-origin Fetch Metadata. Compose accepted the configured origin and rejected wrong-scheme and forged-origin requests.                                                                                                           |
+| R-2-6   | Vitest rejects malformed and noncanonical keys, including padding and nonzero trailing bits.                                                                                                                                                                                                          |
+| R-2-7   | Thirteen ESLint fixtures cover allowed entries and blocked aliased, relative, deeply nested, dynamic and type imports.                                                                                                                                                                                |
+| R-2-8   | The dependency ledger records dated maintenance exceptions for the three unchanged packages.                                                                                                                                                                                                          |
+
+- Targeted Vitest run passed 109 tests across seven files.
+- Consolidated `npm run validate` passed 195 tests across 24 files, 97.66% line coverage, 91%
+  branch coverage and 59 script tests, with Prettier, ESLint, type checking and Knip.
+- `npm run build` passed. Production Playwright passed 58 tests across desktop and mobile in
+  installed Chrome, including auth response ordering, concurrent tabs, CSP and CSRF. The test stub
+  now expires tokens per test account to isolate parallel workers.
+- Docker Compose built and ran the production image with a local auth stub. The web container ran
+  as `node` with a read-only root and no Linux capabilities. Health, security headers, authenticated
+  session lookup and upload checks passed. SIGTERM stopped it with exit 143.
+- G-NX1 remains open until the announced December 15 patch is available, upgraded and fully
+  verified. The lockfile and dependency versions are unchanged. Prior audit, Gitleaks, actionlint,
+  Renovate and signature-verification results are historical. Hosted CI remains unverified.

@@ -8,6 +8,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import { moduleBoundaries } from './scripts/lint-boundaries.mjs';
+
 /** Next.js inlines NEXT_PUBLIC_* only for static member access; keep every read in that form. */
 const envAccessRules = {
   'no-restricted-syntax': [
@@ -41,11 +43,6 @@ const noEnvOutsideConfig = {
     },
   ],
 };
-
-/** @param {string[]} patterns @param {string} message */
-const restrictImports = (patterns, message) => ({
-  'no-restricted-imports': ['error', { patterns: [{ group: patterns, message }] }],
-});
 
 export default defineConfig(
   globalIgnores([
@@ -103,27 +100,10 @@ export default defineConfig(
     files: ['src/core/ui/*.tsx'],
     rules: { '@typescript-eslint/prefer-nullish-coalescing': 'off' },
   },
-  // Layer boundaries (ADR-0005): app -> features -> core.
   {
-    files: ['src/core/**/*.{ts,tsx}'],
-    rules: restrictImports(
-      ['@/features/*', '@/app/*', '**/features/**', '**/app/**'],
-      'core must not import features or the composition root.',
-    ),
-  },
-  {
-    files: ['src/features/**/*.{ts,tsx}'],
-    rules: restrictImports(
-      ['@/app/*', '**/app/**', '@/features/*/*'],
-      'Features import core, never the composition root; other features only through their public index.',
-    ),
-  },
-  {
-    files: ['src/app/**/*.{ts,tsx}', 'src/proxy.ts', 'src/instrumentation*.ts'],
-    rules: restrictImports(
-      ['@/features/*/*', '!@/features/*/server', '!@/features/*/config'],
-      'Import a feature through its public index (src/features/<name>/index.ts), its server entry (src/features/<name>/server) or its config.',
-    ),
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { project: { rules: { 'module-boundaries': moduleBoundaries } } },
+    rules: { 'project/module-boundaries': 'error' },
   },
   {
     files: ['**/*.test.{ts,tsx}', 'src/test/**', 'e2e/**', '*.config.ts'],
@@ -134,7 +114,7 @@ export default defineConfig(
       // Tests and tool configs run in Node.js, where process.env is read directly.
       'no-restricted-properties': 'off',
       'no-restricted-syntax': 'off',
-      'no-restricted-imports': 'off',
+      'project/module-boundaries': 'off',
     },
   },
   {

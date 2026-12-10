@@ -27,15 +27,17 @@ src/
     ui/                  shadcn/ui components and cn()
   test/                  test helpers (Next.js request mocks, local servers, intl rendering)
 e2e/                     Playwright specs and fixtures
-scripts/                 Node.js scripts (built-ins only)
+scripts/                 Node.js scripts and lint tooling
 ```
 
 ## Dependency rules
 
-`app` → `features` → `core`, enforced by ESLint `no-restricted-imports`:
+`app` → `features` → `core`, enforced by the ESLint project rule for aliased and relative imports:
 
 - `core` imports neither features nor `app`.
 - Features import other features only through their `index.ts`, and never import `app`.
+- The composition root can use a feature's public index, exact server entry or config.
+  Nested feature internals remain private.
 - `process.env` is read only in `src/core/config/` and `src/features/*/config.ts`
   (`no-restricted-properties`), as static members so that Next.js can inline `NEXT_PUBLIC_*`
   values (`no-restricted-syntax`).
@@ -92,10 +94,18 @@ Static security headers (HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy
 - The nonce belongs to the document: the theme provider reads it from the document's scripts,
   because later RSC payloads carry the nonce of their own request.
 - **Origin checks:** state-changing Route Handlers call `isSameOriginRequest`; Server Actions are
-  checked by Next.js. Playwright replays a Server Action and a Route Handler request from another
+  checked by Next.js. The Route Handler check compares the full configured public origin. Playwright replays a Server Action and a Route Handler request from another
   origin and expects a rejection.
 - **Configuration:** `instrumentation.ts` validates every configuration schema at startup and
   exits with a fatal log line when one fails.
+
+<!-- @module auth:start -->
+
+Sign-in and sign-out own the active browser session generation. Refresh writes only that
+request's generation-specific encrypted credential, so a delayed response cannot restore a
+previous account. Auth deployments use one Node.js process. Details are in the
+[auth module](modules/auth.md).
+<!-- @module auth:end -->
 
 ## Configuration
 

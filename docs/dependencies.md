@@ -27,6 +27,23 @@ reviewed (`allowScripts` in `package.json`).
 The auth module has no runtime dependency: it uses `node:crypto` and native `fetch`.
 <!-- @module auth -->
 
+## Maintenance exceptions
+
+The Phase 2 remediation retains these stable releases as explicit exceptions to the 12-month
+release criterion. npm adoption figures cover December 3–9, 2026. Clean installation and
+production validation exercise the lockfile on Node 26, TypeScript 6.0 and React 19.
+
+| Package                          | Latest stable release | Downloads | Compatibility and reason to retain                                                          |
+| -------------------------------- | --------------------- | --------: | ------------------------------------------------------------------------------------------- |
+| `next-themes@0.4.6`              | 2025-03-11            |     35.8M | React and React DOM peers include 19. The theme provider integrates the document CSP nonce. |
+| `clsx@2.1.1`                     | 2024-04-23            |    186.2M | No React peer. Its shipped types and class composition are used by the starter UI.          |
+| `class-variance-authority@0.7.1` | 2024-11-26            |     91.4M | No React peer. Its shipped types define variants for the shadcn/ui components.              |
+
+Sources: npm registry release and peer metadata and weekly downloads for
+[next-themes](https://api.npmjs.org/downloads/point/2026-12-03:2026-12-09/next-themes),
+[clsx](https://api.npmjs.org/downloads/point/2026-12-03:2026-12-09/clsx), and
+[class-variance-authority](https://api.npmjs.org/downloads/point/2026-12-03:2026-12-09/class-variance-authority).
+
 ## Development
 
 | Package                                                                  | Purpose                                                                                               |
@@ -46,8 +63,7 @@ The auth module has no runtime dependency: it uses `node:crypto` and native `fet
 ## Not used, on purpose
 
 - `eslint-config-next`: its React, import and accessibility plugins do not accept ESLint 10
-  ([ADR-0001](adr/0001-eslint-10-flat-config-without-eslint-config-next.md)). Accessibility is
-  checked by axe in Playwright instead.
+  ([ADR-0001](adr/0001-eslint-10-flat-config-without-eslint-config-next.md)). Axe checks rendered pages. The ADR records the omitted static React, import and JSX accessibility checks.
 - `openapi-typescript`: requires TypeScript 5; contract types are written by hand with a
   drift test (engineering-standards ADR-0013, [ADR-0005](adr/0005-hand-written-contract-types-with-a-contract-test.md)).
   <!-- @module auth -->

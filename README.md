@@ -67,7 +67,7 @@ The app runs without a `.env` file. Production mode needs configuration:
 ```sh
 cp .env.example .env.local           # then edit; never commit it
 npm run build && npm start           # standalone server on port 3000
-docker compose up --build            # the same server in the production image
+docker compose up --build            # Compose reads .env in the project directory
 ```
 
 <!-- @module auth:start -->

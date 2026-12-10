@@ -50,42 +50,44 @@ describe('static security headers', () => {
 });
 
 describe('isSameOriginRequest', () => {
+  const site = 'https://app.example.com:8443';
   const post = (headers: Record<string, string>) =>
-    new Request('http://localhost:3000/api/example', { method: 'POST', headers });
+    new Request('http://internal:3000/api/example', { method: 'POST', headers });
 
-  it('accepts a request whose Origin matches the Host', () => {
-    expect(
-      isSameOriginRequest(post({ host: 'localhost:3000', origin: 'http://localhost:3000' })),
-    ).toBe(true);
+  it('accepts the configured origin behind a reverse proxy', () => {
+    expect(isSameOriginRequest(post({ origin: site, host: 'internal:3000' }), site)).toBe(true);
   });
 
-  it('uses X-Forwarded-Host behind a reverse proxy', () => {
+  it.each([
+    'http://app.example.com:8443',
+    'https://app.example.com',
+    'null',
+    'https://evil.example',
+  ])('rejects %s regardless of forwarded headers', (origin) => {
+    expect(
+      isSameOriginRequest(
+        post({ origin, 'x-forwarded-host': new URL(site).host, 'x-forwarded-proto': 'https' }),
+        site,
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects a forged matching forwarded host and scheme', () => {
     expect(
       isSameOriginRequest(
         post({
-          host: 'web:3000',
-          'x-forwarded-host': 'app.example.com',
-          origin: 'https://app.example.com',
+          origin: 'https://evil.example',
+          'x-forwarded-host': 'evil.example',
+          'x-forwarded-proto': 'https',
         }),
+        site,
       ),
-    ).toBe(true);
-  });
-
-  it('rejects cross-site and malformed origins', () => {
-    expect(
-      isSameOriginRequest(post({ host: 'localhost:3000', origin: 'https://evil.example' })),
     ).toBe(false);
-    expect(isSameOriginRequest(post({ host: 'localhost:3000', origin: 'null' }))).toBe(false);
-    expect(isSameOriginRequest(post({ origin: 'http://localhost:3000' }))).toBe(false);
   });
 
   it('without Origin, trusts only same-origin Fetch Metadata', () => {
-    expect(
-      isSameOriginRequest(post({ host: 'localhost:3000', 'sec-fetch-site': 'same-origin' })),
-    ).toBe(true);
-    expect(
-      isSameOriginRequest(post({ host: 'localhost:3000', 'sec-fetch-site': 'cross-site' })),
-    ).toBe(false);
-    expect(isSameOriginRequest(post({ host: 'localhost:3000' }))).toBe(false);
+    expect(isSameOriginRequest(post({ 'sec-fetch-site': 'same-origin' }), site)).toBe(true);
+    expect(isSameOriginRequest(post({ 'sec-fetch-site': 'cross-site' }), site)).toBe(false);
+    expect(isSameOriginRequest(post({}), site)).toBe(false);
   });
 });

@@ -1,40 +1,70 @@
 import 'server-only';
 
+import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 
 import { site } from '@/core/config/site';
 
 import { getAuthConfig } from '../config';
-import { decodeSession, encodeSession, type Session } from './session-codec';
+import { decodeSession, encodeSession, tokenKey, type Session } from './session-codec';
 
-/** `__Host-` requires Secure, Path=/ and no Domain: the cookie cannot be set by a subdomain. */
+/** Only sign-in and sign-out can change the browser's active session generation. */
 export const SESSION_COOKIE = `__Host-${site.cookiePrefix}-session`;
 
-/** Reads the session cookie. Readable everywhere on the server, including Server Components. */
-export async function readSession(): Promise<Session | null> {
-  const value = (await cookies()).get(SESSION_COOKIE)?.value;
-  return decodeSession(value, getAuthConfig().sessionSecret, SESSION_COOKIE);
+export interface StoredSession extends Session {
+  generation: string;
 }
 
-/**
- * Writes the session cookie. Only Route Handlers and Server Actions may call this (Next.js
- * rejects cookie writes during Server Component rendering).
- */
-export async function writeSession(session: Session): Promise<void> {
-  const expires = new Date(session.refreshTokenExpiresAt);
-  (await cookies()).set(
-    SESSION_COOKIE,
-    encodeSession(session, getAuthConfig().sessionSecret, SESSION_COOKIE),
-    { httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires },
-  );
+const attributes = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' } as const;
+const credentialName = (generation: string) => `${SESSION_COOKIE}-${generation}`;
+const endedName = ({ generation, refreshToken }: StoredSession) =>
+  `${credentialName(generation)}-ended-${tokenKey(refreshToken)}`;
+
+export async function readSession(includeEnded = false): Promise<StoredSession | null> {
+  const jar = await cookies();
+  const generation = jar.get(SESSION_COOKIE)?.value;
+  if (!generation || !/^[A-Za-z0-9_-]{22}$/.test(generation)) return null;
+  const name = credentialName(generation);
+  const session = decodeSession(jar.get(name)?.value, getAuthConfig().sessionSecret, name);
+  if (!session || !(Date.parse(session.refreshTokenExpiresAt) > Date.now())) return null;
+  const stored = { ...session, generation };
+  return !includeEnded && jar.get(endedName(stored)) ? null : stored;
+}
+
+/** A refresh can only write credentials for its request's generation, never the selector. */
+export async function writeRefreshedSession(session: Session, generation: string): Promise<void> {
+  const name = credentialName(generation);
+  (await cookies()).set(name, encodeSession(session, getAuthConfig().sessionSecret, name), {
+    ...attributes,
+    expires: new Date(session.refreshTokenExpiresAt),
+  });
+}
+
+/** Retire only the exact failed credential. A rotated pair or different generation is unaffected. */
+export async function endCredential(session: StoredSession): Promise<void> {
+  (await cookies()).set(endedName(session), '1', {
+    ...attributes,
+    expires: new Date(session.refreshTokenExpiresAt),
+  });
+}
+
+export async function activateSession(session: Session): Promise<void> {
+  const generation = randomBytes(16).toString('base64url');
+  await clearSession();
+  await writeRefreshedSession(session, generation);
+  (await cookies()).set(SESSION_COOKIE, generation, {
+    ...attributes,
+    // The selector carries no credentials. The encrypted cookie and its API expiry determine
+    // the session lifetime, including when rotation extends the refresh token's idle deadline.
+    maxAge: 30 * 24 * 60 * 60,
+  });
 }
 
 export async function clearSession(): Promise<void> {
-  (await cookies()).set(SESSION_COOKIE, '', {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-  });
+  const jar = await cookies();
+  for (const { name } of jar.getAll()) {
+    if (name === SESSION_COOKIE || name.startsWith(`${SESSION_COOKIE}-`)) {
+      jar.set(name, '', { ...attributes, maxAge: 0 });
+    }
+  }
 }

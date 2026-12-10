@@ -27,12 +27,16 @@ async function registerAccount(page: Page, email: string) {
 }
 
 async function sessionCookie(context: BrowserContext) {
-  return (await context.cookies()).find((cookie) => cookie.name === COOKIE);
+  const jar = await context.cookies();
+  const selector = jar.find((cookie) => cookie.name === COOKIE);
+  return jar.find((cookie) => cookie.name === `${COOKIE}-${selector?.value ?? ''}`);
 }
 
-/** Expires every access token on the stub (test-only control route), forcing a refresh. */
-async function expireAccessTokens(page: Page) {
-  const response = await page.request.post(`${stubUrl}/__stub/access-tokens/expire`);
+/** Force refresh for this test's account without affecting other Playwright workers. */
+async function expireAccessTokens(page: Page, email: string) {
+  const response = await page.request.post(`${stubUrl}/__stub/access-tokens/expire`, {
+    data: { email },
+  });
   expect(response.ok()).toBe(true);
 }
 
@@ -103,10 +107,11 @@ test('refreshes an expired access token transparently and rotates the cookie', a
   page,
   context,
 }) => {
-  await registerAccount(page, uniqueEmail('refresh'));
+  const email = uniqueEmail('refresh');
+  await registerAccount(page, email);
   const before = await sessionCookie(context);
 
-  await expireAccessTokens(page);
+  await expireAccessTokens(page, email);
   await page.reload();
   await expect(page).toHaveURL('/account');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.account.title);
@@ -116,8 +121,9 @@ test('refreshes an expired access token transparently and rotates the cookie', a
 });
 
 test('refreshes once when several tabs need it at the same time', async ({ page, context }) => {
-  await registerAccount(page, uniqueEmail('concurrent'));
-  await expireAccessTokens(page);
+  const email = uniqueEmail('concurrent');
+  await registerAccount(page, email);
+  await expireAccessTokens(page, email);
 
   const tabs = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);
   await Promise.all(tabs.map((tab) => tab.goto('/account')));
@@ -132,25 +138,72 @@ test('a new sign-in revokes the previous session in the same browser', async ({
   context,
   browser,
 }) => {
-  await registerAccount(page, uniqueEmail('first'));
-  const first = await sessionCookie(context);
-  expect(first).toBeDefined();
+  const email = uniqueEmail('first');
+  await registerAccount(page, email);
+  const first = (await context.cookies()).filter((cookie) => cookie.name.startsWith(COOKIE));
+  expect(first).toHaveLength(2);
 
   const second = uniqueEmail('second');
   await registerAccount(page, second);
   await expect(page.getByText(second)).toBeVisible();
 
   // Replay the first account's cookie in a fresh browser after its access token expired: the
-  // revoked token family cannot be refreshed, so the session ends and the cookie is cleared.
-  await expireAccessTokens(page);
+  // revoked family cannot be refreshed, so the credential is retired.
+  await expireAccessTokens(page, email);
   const replay = await browser.newContext({ baseURL: test.info().project.use.baseURL });
-  if (first) await replay.addCookies([first]);
+  await replay.addCookies(first);
   const replayPage = await replay.newPage();
   await replayPage.goto('/account');
   await expect(replayPage).toHaveURL(/\/sign-in\?returnTo=%2Faccount/);
-  expect(await sessionCookie(replay)).toBeUndefined();
+  expect((await replay.cookies()).some((cookie) => cookie.name.includes('-ended-'))).toBe(true);
   await replay.close();
 });
+
+for (const change of ['sign-out', 'account switch'] as const) {
+  test(`a delayed refresh cannot undo ${change}`, async ({ page, context, playwright }) => {
+    const email = uniqueEmail('delayed');
+    await registerAccount(page, email);
+    await expireAccessTokens(page, email);
+    const url = new URL('/api/auth/refresh?returnTo=%2Faccount', page.url());
+    const stale = await playwright.request.newContext({
+      storageState: await context.storageState(),
+    });
+    const refresh = await stale.get(url.href, { maxRedirects: 0 });
+    expect(refresh.status()).toBe(303);
+    expect(refresh.headers().location).toBe('/account');
+    const cookies = refresh.headersArray().filter(({ name }) => name === 'set-cookie');
+    expect(cookies.length).toBe(1);
+    const [cookie] = cookies;
+    if (!cookie) throw new Error('Refresh did not return a credential cookie');
+    const credential = cookie.value.split(';')[0];
+    expect(credential?.startsWith(`${COOKIE}-`)).toBe(true);
+
+    const replacement = change === 'account switch' ? uniqueEmail('replacement') : null;
+    if (replacement) await registerAccount(page, replacement);
+    else {
+      await page.getByRole('button', { name: t.account.signOut }).click();
+      await expect(page).toHaveURL('/');
+    }
+
+    // Deliver the real response only now, through browser networking so Chromium applies its
+    // Set-Cookie after the sign-out or account switch response.
+    await page.route(url.href, (route) =>
+      route.fulfill({ status: 303, headers: { 'set-cookie': cookie.value, location: '/account' } }),
+    );
+    await page.goto(url.href);
+    expect(
+      (await context.cookies()).some(({ name, value }) => `${name}=${value}` === credential),
+    ).toBe(true);
+    await page.goto('/account');
+    if (replacement) {
+      await expect(page).toHaveURL('/account');
+      await expect(page.getByText(replacement)).toBeVisible();
+    } else {
+      await expect(page).toHaveURL('/sign-in?returnTo=%2Faccount');
+    }
+    await stale.dispose();
+  });
+}
 
 test.describe('cross-site requests', () => {
   // The aborted browser request below is logged as a failed fetch.

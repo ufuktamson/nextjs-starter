@@ -6,6 +6,13 @@ import { isHttpUrl, lazyConfig, parseEnv } from '@/core/config/parse-env';
 
 const MIN_SECRET_BYTES = 32;
 
+function isSessionSecret(value: string | undefined): boolean {
+  if (value === undefined) return true;
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  const bytes = Buffer.from(value, 'base64url');
+  return bytes.length >= MIN_SECRET_BYTES && bytes.toString('base64url') === value;
+}
+
 const authEnvSchema = object({
   NODE_ENV: string().default('development'),
   AUTH_API_URL: string()
@@ -19,7 +26,7 @@ const authEnvSchema = object({
     .test(
       'secret-length',
       `SESSION_SECRET must be base64url and decode to at least ${MIN_SECRET_BYTES} bytes`,
-      (value) => value === undefined || Buffer.from(value, 'base64url').length >= MIN_SECRET_BYTES,
+      isSessionSecret,
     )
     .when('NODE_ENV', {
       is: 'production',

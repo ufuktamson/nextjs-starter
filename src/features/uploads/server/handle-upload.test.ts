@@ -60,6 +60,42 @@ describe('POST /api/uploads', () => {
     expect(await response.json()).toMatchObject({ code: 'FILE_TOO_LARGE' });
   });
 
+  it.each([undefined, '100'])('caps the streamed body with Content-Length %s', async (length) => {
+    const headers = new Headers({
+      ...SAME_ORIGIN,
+      'content-type': 'multipart/form-data; boundary=bounded-test',
+    });
+    if (length) headers.set('content-length', length);
+    const cancel = vi.fn();
+    let pieces = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pieces++;
+        controller.enqueue(new Uint8Array(128 * 1024));
+      },
+      cancel,
+    });
+    const init = { method: 'POST', headers, body, duplex: 'half' } as const;
+    const response = await handleUpload(new Request('http://localhost:3000/api/uploads', init));
+    expect(response.status).toBe(413);
+    expect(pieces).toBeLessThan(20);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('rejects multiple files, including files in another field', async () => {
+    const body = new FormData();
+    body.set('file', new File(['one'], 'one.txt', { type: 'text/plain' }));
+    body.set('extra', new File(['two'], 'two.txt', { type: 'text/plain' }));
+    const response = await handleUpload(
+      new Request('http://localhost:3000/api/uploads', {
+        method: 'POST',
+        headers: SAME_ORIGIN,
+        body,
+      }),
+    );
+    expect(response.status).toBe(422);
+  });
+
   it('rejects disallowed types and content that does not match its declared type', async () => {
     const html = await handleUpload(post(new File(['<script>'], 'x.html', { type: 'text/html' })));
     expect(html.status).toBe(415);
