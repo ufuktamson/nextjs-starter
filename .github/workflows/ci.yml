@@ -1,0 +1,108 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_VERSION: '8.30.1'
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+          GITLEAKS_ENABLE_SUMMARY: 'false'
+      # The action scans an event-specific range and exposes the pinned binary on PATH.
+      - name: Scan full Git history
+        run: gitleaks git --redact --log-opts=--all .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run validate
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit signatures
+
+  e2e:
+    # @setup:start
+    name: e2e (${{ matrix.profile }})
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [full, minimal]
+    # @setup:end
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # @setup:start
+      - name: Initialize the minimal profile (non-default identity, Turkish and all modules removed)
+        if: matrix.profile == 'minimal'
+        run: node scripts/init-project.mjs --config .github/ci/init-minimal.json
+      # @setup:end
+      - run: npm run build
+      - name: Proxy runs on the Node.js runtime (A-NX1)
+        run: >-
+          node -e "const m = require('./.next/server/functions-config-manifest.json');
+          if (m.functions['/_middleware']?.runtime !== 'nodejs') { console.error(m); process.exit(1); }"
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag app:ci .
+      - name: Run the image and wait for its health check
+        run: |
+          docker run --detach --name app --publish 127.0.0.1:3000:3000 \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            --env SITE_URL=http://localhost:3000 \
+            --env AUTH_API_URL=http://auth.invalid \
+            --env SESSION_SECRET="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+            app:ci
+          for _ in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' app)"
+            if [ "$status" = healthy ]; then break; fi
+            sleep 2
+          done
+          docker logs app
+          test "$status" = healthy
+      - name: Health answers 200 with the security headers
+        run: |
+          curl --fail --silent --show-error http://localhost:3000/api/health
+          headers="$(curl --silent --dump-header - --output /dev/null http://localhost:3000/)"
+          echo "$headers"
+          for header in content-security-policy strict-transport-security x-content-type-options referrer-policy permissions-policy x-frame-options; do
+            echo "$headers" | grep --ignore-case --quiet "^$header:" || { echo "missing $header"; exit 1; }
+          done
