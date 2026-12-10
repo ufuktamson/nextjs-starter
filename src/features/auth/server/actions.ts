@@ -6,7 +6,7 @@ import { ValidationError, type AnyObject, type ObjectSchema } from 'yup';
 
 import { isAppError, type AppError } from '@/core/errors/app-error';
 import { locales } from '@/core/i18n/locales';
-import { localizedPath } from '@/core/i18n/paths';
+import { localizedPath } from '../paths';
 import { getRequestLogger, type Logger } from '@/core/logging/logger';
 import { REQUEST_ID_HEADER } from '@/core/logging/request-id';
 

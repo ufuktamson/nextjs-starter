@@ -4,7 +4,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { AppError } from '@/core/errors/app-error';
 import { nextHeadersMock, request, setEnv } from '@/test/next-request';
-import { localizedPath } from '@/core/i18n/paths';
 import { testLocale } from '@/test/locales';
 import { redirectTarget } from '@/test/redirect';
 
@@ -13,6 +12,7 @@ import { AccountBoundary } from './components/account-boundary';
 import { handleRefreshRequest, handleSessionRequest } from './server';
 import { register, signIn, signOut } from './server/actions';
 import { getAuthApi } from './server/auth-service';
+import { localizedPath } from './paths';
 import { requireUser } from './server/render';
 import { accountScope, decodeSession, encodeSession, type Session } from './server/session-codec';
 import { readSession, SESSION_COOKIE } from './server/session-store';

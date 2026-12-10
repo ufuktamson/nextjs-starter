@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { readClientEnv } from './env.client';
 import { readServerEnv } from './env.server';
 import { isPlaceholderUrl } from './site';
+
+/** The template's siteUrl; tests pass it explicitly so they do not depend on site.identity.json. */
+const PLACEHOLDER = 'https://example.com';
 import { ConfigError, isHttpUrl, lazyConfig } from './parse-env';
 import { validateServerConfig } from './startup';
 
@@ -20,7 +23,7 @@ describe('server environment', () => {
   });
 
   it('requires SITE_URL in production instead of using the development default', () => {
-    expect(() => readServerEnv({ NODE_ENV: 'production' })).toThrow(
+    expect(() => readServerEnv({ NODE_ENV: 'production' }, PLACEHOLDER)).toThrow(
       'SITE_URL is required in production',
     );
     expect(
@@ -106,7 +109,7 @@ describe('startup validation', () => {
   it('exits with status 1 and one fatal JSON line on invalid configuration', () => {
     const print = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const exit = vi.fn<(code: number) => never>();
-    validateServerConfig([() => readServerEnv({ NODE_ENV: 'production' })], exit);
+    validateServerConfig([() => readServerEnv({ NODE_ENV: 'production' }, PLACEHOLDER)], exit);
     expect(exit).toHaveBeenCalledWith(1);
     const line = JSON.parse(String(print.mock.calls[0]?.[0])) as Record<string, unknown>;
     expect(line).toMatchObject({
