@@ -1,0 +1,13 @@
+{
+  "Settings": {
+    "title": "Ayarlar",
+    "intro": "Tercihler yalnızca bu tarayıcıda saklanır.",
+    "languageHeading": "Dil",
+    "languageDescription": "Her sayfanın adresi dilini içerir, böylece paylaştığınız bağlantılar dili korur.",
+    "current": "geçerli",
+    "themeHeading": "Tema",
+    "themeLight": "Açık",
+    "themeDark": "Koyu",
+    "themeSystem": "Sistem"
+  }
+}

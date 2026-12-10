@@ -1,0 +1,12 @@
+{
+  "Home": {
+    "title": "Güvenli ve kendi sunucunuzda çalışan bir Next.js temeli üzerine inşa edin",
+    "intro": "Sunucu öncelikli App Router sayfaları, İngilizce ve Türkçe yönlendirme, temalar, tipli yapılandırma ve sıkı güvenlik başlıkları; Node.js veya Docker üzerinde çalışmaya hazır.",
+    "examplesHeading": "Örnekler",
+    "feedbackTitle": "Doğrulanan form",
+    "feedbackDescription": "Tarayıcıda React Hook Form ve Yup, Server Action içinde aynı şema yeniden.",
+    "settingsTitle": "Dil ve tema",
+    "settingsDescription": "İngilizce ile Türkçe arasında, açık, koyu ve sistem temaları arasında geçiş yapın.",
+    "open": "Aç"
+  }
+}

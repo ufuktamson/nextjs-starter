@@ -1,0 +1,26 @@
+{
+  "Metadata": {
+    "description": "A self-hosted Next.js App Router starter with internationalization, theming and secure defaults."
+  },
+  "Layout": {
+    "skipToContent": "Skip to content",
+    "primaryNavigation": "Primary",
+    "home": "Home",
+    "feedback": "Feedback",
+    "settings": "Settings",
+    "environment": "{env, select, development {Development} preview {Preview} other {Production}} environment",
+    "copyright": "© {year} {name}"
+  },
+  "Errors": {
+    "title": "Something went wrong",
+    "description": "An unexpected error occurred. You can try again; if it keeps happening, contact support with the reference below.",
+    "reference": "Reference: {digest}",
+    "retry": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The page you are looking for does not exist or has moved.",
+    "backHome": "Back to home"
+  },
+  "Common": {
+    "loading": "Loading…"
+  }
+}

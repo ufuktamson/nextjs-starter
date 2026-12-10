@@ -1,0 +1,29 @@
+{
+  "Feedback": {
+    "title": "Send feedback",
+    "intro": "This form is validated in the browser and again on the server with the same schema. Nothing is stored; the server only logs that a message arrived.",
+    "name": "Name",
+    "email": "Email",
+    "topic": "Topic",
+    "topicPlaceholder": "Choose a topic",
+    "topicQuestion": "Question",
+    "topicBug": "Bug report",
+    "topicIdea": "Idea",
+    "message": "Message",
+    "messageHint": "Between 10 and 1000 characters.",
+    "submit": "Send",
+    "submitting": "Sending…",
+    "success": "Thank you. Your feedback was received (reference {reference}).",
+    "failure": "Your feedback could not be sent. Please try again.",
+    "errors": {
+      "nameRequired": "Enter your name.",
+      "nameTooLong": "Use at most 80 characters.",
+      "emailRequired": "Enter your email address.",
+      "emailInvalid": "Enter a valid email address.",
+      "topicRequired": "Choose a topic.",
+      "messageRequired": "Enter a message.",
+      "messageTooShort": "Use at least 10 characters.",
+      "messageTooLong": "Use at most 1000 characters."
+    }
+  }
+}

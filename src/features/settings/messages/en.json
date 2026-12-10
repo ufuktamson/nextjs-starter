@@ -1,0 +1,13 @@
+{
+  "Settings": {
+    "title": "Settings",
+    "intro": "Preferences are stored in this browser only.",
+    "languageHeading": "Language",
+    "languageDescription": "The address of each page includes its language, so links you share keep it.",
+    "current": "current",
+    "themeHeading": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System"
+  }
+}

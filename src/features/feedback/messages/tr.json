@@ -1,0 +1,29 @@
+{
+  "Feedback": {
+    "title": "Geri bildirim gönderin",
+    "intro": "Bu form tarayıcıda ve sunucuda aynı şemayla doğrulanır. Hiçbir şey saklanmaz; sunucu yalnızca bir mesaj geldiğini kaydeder.",
+    "name": "Ad",
+    "email": "E-posta",
+    "topic": "Konu",
+    "topicPlaceholder": "Bir konu seçin",
+    "topicQuestion": "Soru",
+    "topicBug": "Hata bildirimi",
+    "topicIdea": "Fikir",
+    "message": "Mesaj",
+    "messageHint": "10 ile 1000 karakter arası.",
+    "submit": "Gönder",
+    "submitting": "Gönderiliyor…",
+    "success": "Teşekkürler. Geri bildiriminiz alındı (referans {reference}).",
+    "failure": "Geri bildiriminiz gönderilemedi. Lütfen yeniden deneyin.",
+    "errors": {
+      "nameRequired": "Adınızı girin.",
+      "nameTooLong": "En fazla 80 karakter kullanın.",
+      "emailRequired": "E-posta adresinizi girin.",
+      "emailInvalid": "Geçerli bir e-posta adresi girin.",
+      "topicRequired": "Bir konu seçin.",
+      "messageRequired": "Bir mesaj girin.",
+      "messageTooShort": "En az 10 karakter kullanın.",
+      "messageTooLong": "En fazla 1000 karakter kullanın."
+    }
+  }
+}

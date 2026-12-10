@@ -1,0 +1,26 @@
+{
+  "Metadata": {
+    "description": "Uluslararasılaştırma, tema desteği ve güvenli varsayılanlarla kendi sunucunuzda çalışan bir Next.js App Router başlangıç projesi."
+  },
+  "Layout": {
+    "skipToContent": "İçeriğe geç",
+    "primaryNavigation": "Ana menü",
+    "home": "Ana sayfa",
+    "feedback": "Geri bildirim",
+    "settings": "Ayarlar",
+    "environment": "{env, select, development {Geliştirme} preview {Önizleme} other {Canlı}} ortamı",
+    "copyright": "© {year} {name}"
+  },
+  "Errors": {
+    "title": "Bir şeyler ters gitti",
+    "description": "Beklenmeyen bir hata oluştu. Yeniden deneyebilirsiniz; sorun sürerse aşağıdaki referansla destek ekibine başvurun.",
+    "reference": "Referans: {digest}",
+    "retry": "Yeniden dene",
+    "notFoundTitle": "Sayfa bulunamadı",
+    "notFoundDescription": "Aradığınız sayfa mevcut değil ya da taşınmış.",
+    "backHome": "Ana sayfaya dön"
+  },
+  "Common": {
+    "loading": "Yükleniyor…"
+  }
+}

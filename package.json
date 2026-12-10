@@ -11,12 +11,12 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "build": "next build && node scripts/prepare-standalone.mjs",
+    "start": "node .next/standalone/server.js",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "knip": "knip",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -52,7 +52,8 @@
   "allowScripts": {
     "@parcel/watcher": false,
     "@swc/core": false,
-    "protobufjs": false
+    "protobufjs": false,
+    "fsevents": false
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -72,6 +73,7 @@
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "jsdom": "^31.1.0",
     "knip": "^6.55.0",
     "prettier": "^3.10.2",
