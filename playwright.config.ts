@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto'; // @module auth
 
 import { defineConfig, devices } from '@playwright/test';
 
