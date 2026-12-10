@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithIntl } from '@/test/intl';
+import { testLocale } from '@/test/locales';
 
 import messages from '../messages/en.json';
 import type { AuthActionResult } from '../schemas';
@@ -84,10 +85,10 @@ describe('RegisterForm', () => {
 
 describe('SignOutButton', () => {
   it('is a real form that carries the current locale', () => {
-    renderWithIntl(<SignOutButton action={() => Promise.resolve()} />, messages, 'tr');
+    renderWithIntl(<SignOutButton action={() => Promise.resolve()} />, messages, testLocale);
     const button = screen.getByRole('button', { name: 'Sign out' });
     const form = button.closest('form');
     expect(form).not.toBeNull();
-    expect(new FormData(form!).get('locale')).toBe('tr');
+    expect(new FormData(form!).get('locale')).toBe(testLocale);
   });
 });

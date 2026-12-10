@@ -3,12 +3,13 @@ import type { BrowserContext, Page } from '@playwright/test';
 
 import auth from '../src/features/auth/messages/en.json' with { type: 'json' };
 import layout from '../messages/en.json' with { type: 'json' };
+import identity from '../site.identity.json' with { type: 'json' };
 import { expect, expectAccessible, test, uniqueEmail } from './fixtures';
 
 const t = auth.Auth;
 const stubUrl = `http://127.0.0.1:${process.env.E2E_AUTH_STUB_PORT ?? '4110'}`;
 const DEMO = { email: 'demo@example.com', password: 'demo-password' };
-const COOKIE = '__Host-tamson-session';
+const COOKIE = `__Host-${identity.cookiePrefix}-session`;
 
 async function signIn(page: Page, credentials: { email: string; password: string }) {
   await page.getByLabel(t.signIn.email).fill(credentials.email);

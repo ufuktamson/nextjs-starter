@@ -1,0 +1,10 @@
+{
+  "displayName": "Açık Portal",
+  "packageName": "acme-portal",
+  "description": "Customer portal for Acme.",
+  "copyrightHolder": "Acme Field Services Ltd",
+  "siteUrl": "https://portal.acme.dev",
+  "locales": ["en"],
+  "cookiePrefix": "acme",
+  "modules": []
+}

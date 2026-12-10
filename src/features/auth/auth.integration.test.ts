@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { AppError } from '@/core/errors/app-error';
 import { nextHeadersMock, request, setEnv } from '@/test/next-request';
+import { localizedPath } from '@/core/i18n/paths';
+import { testLocale } from '@/test/locales';
 import { redirectTarget } from '@/test/redirect';
 
 import { createAuthStub, DEMO_USER, type AuthStub } from '../../../scripts/auth-stub-server.mjs';
@@ -16,9 +18,15 @@ import { accountScope, decodeSession, encodeSession, type Session } from './serv
 import { readSession, SESSION_COOKIE } from './server/session-store';
 
 vi.mock('next/headers', () => nextHeadersMock);
-vi.mock('next-intl/server', () => ({ getLocale: () => Promise.resolve('tr') }));
+vi.mock('next-intl/server', async () => {
+  const { testLocale } = await import('@/test/locales');
+  return { getLocale: () => Promise.resolve(testLocale) };
+});
 
 const SECRET = Buffer.alloc(32, 3);
+/** A path in the test locale, and the same path URL-encoded for query strings. */
+const at = (path: string) => localizedPath(testLocale, path);
+const encoded = (path: string) => encodeURIComponent(at(path));
 const clock = { now: Date.now() };
 let stub: AuthStub;
 let restoreEnv: () => void = () => undefined;
@@ -63,8 +71,8 @@ async function newUser() {
     email: `user${String(counter)}-${String(Date.now())}@example.com`,
     password: 'correct-horse-battery',
   };
-  const target = await redirectTarget(() => register({ ...user, returnTo: '/tr/account' }));
-  expect(target).toBe('/tr/account');
+  const target = await redirectTarget(() => register({ ...user, returnTo: at('/account') }));
+  expect(target).toBe(at('/account'));
   const session = await readSession();
   expect(session).not.toBeNull();
   return { ...user, session: session! };
@@ -170,8 +178,8 @@ describe('sign-out Server Action', () => {
   it('revokes the token family, clears the cookie and goes to the localized home page', async () => {
     const user = await newUser();
     const form = new FormData();
-    form.set('locale', 'tr');
-    expect(await redirectTarget(() => signOut(form))).toBe('/tr');
+    form.set('locale', testLocale);
+    expect(await redirectTarget(() => signOut(form))).toBe(at('/'));
     expect(await readSession()).toBeNull();
     expect(request.written.get(SESSION_COOKIE)?.options.maxAge).toBe(0);
     const reuse = await stubCall('/v1/auth/sessions/refresh', {
@@ -241,9 +249,11 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
     const user = await newUser();
     const expired: Session = { ...user.session, accessTokenExpiresAt: new Date(0).toISOString() };
     request.cookies.set(SESSION_COOKIE, encodeSession(expired, SECRET, SESSION_COOKIE));
-    const response = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Ftr%2Faccount'));
+    const response = await handleRefreshRequest(
+      get(`/api/auth/refresh?returnTo=${encoded('/account')}`),
+    );
     expect(response.status).toBe(303);
-    expect(location(response)).toBe('/tr/account');
+    expect(location(response)).toBe(at('/account'));
     expect((await readSession())?.refreshToken).not.toBe(user.session.refreshToken);
   });
 
@@ -283,8 +293,10 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
   });
 
   it('sends a visitor without a session to the localized sign-in page', async () => {
-    const response = await handleRefreshRequest(get('/api/auth/refresh?returnTo=%2Ftr%2Faccount'));
-    expect(location(response)).toBe('/tr/sign-in?returnTo=%2Ftr%2Faccount');
+    const response = await handleRefreshRequest(
+      get(`/api/auth/refresh?returnTo=${encoded('/account')}`),
+    );
+    expect(location(response)).toBe(`${at('/sign-in')}?returnTo=${encoded('/account')}`);
   });
 
   it('ignores off-site return targets', async () => {
@@ -350,8 +362,10 @@ describe('requireUser (Server Components never refresh)', () => {
   });
 
   it('redirects to the localized sign-in page without a session', async () => {
-    request.headers.set('x-request-path', '/tr/account');
-    expect(await redirectTarget(requireUser)).toBe('/tr/sign-in?returnTo=%2Ftr%2Faccount');
+    request.headers.set('x-request-path', at('/account'));
+    expect(await redirectTarget(requireUser)).toBe(
+      `${at('/sign-in')}?returnTo=${encoded('/account')}`,
+    );
   });
 
   it('redirects to the refresh Route Handler for an expired or rejected token', async () => {

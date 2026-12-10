@@ -1,0 +1,702 @@
+#!/usr/bin/env node
+// Initializes a project from this starter: site identity, locales, optional modules.
+// Stage, verify, apply (engineering-standards ADR-0011). Node.js built-ins only.
+//
+//   npm run init                                   interactive
+//   npm run init -- --config init.json [--yes]    non-interactive (CI, create-tamson-app)
+//   npm run init -- --config init.json --dry-run  steps 1-2 and the plan; nothing is written
+//
+// The script never commits, pushes, contacts hosted services, writes credentials, or runs
+// git reset, git clean or git checkout. Setup-only: it removes itself at the end.
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES, validateInputs } from './lib/inputs.mjs';
+import { npmCommand, npxCommand, run, runRaw, runStreaming } from './lib/process.mjs';
+
+const MANIFEST = 'starter.modules.json';
+const IDENTITY = 'site.identity.json';
+const MARKER_FILE = '.starter-kit.json';
+const TEXT_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.json',
+  '.md',
+  '.yml',
+  '.yaml',
+  '.css',
+  '.txt',
+  '.example',
+  '',
+]);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.next',
+  'coverage',
+  'playwright-report',
+  'test-results',
+]);
+
+// --- Pure text transformations (unit tested) -------------------------------------------------
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Applies `@<kind> <name>` markers (`@module auth`, `@locale tr`). Removed names lose their tagged
+ * lines and `:start`/`:end` blocks; kept names keep their code and lose only the marker comments.
+ */
+export function applyMarkers(text, kind, { removed = [], kept = [] }) {
+  const tagText = `@${kind} `;
+  if (!text.includes(tagText)) return text;
+  const blockPattern = new RegExp(`@${kind} ([\\w-]+):(start|end)\\b`);
+  const linePattern = new RegExp(`@${kind} ([\\w-]+)(?![\\w:-])`);
+  const output = [];
+  let skipping = null;
+  for (const line of text.split('\n')) {
+    const block = line.match(blockPattern);
+    if (block) {
+      const [, name, edge] = block;
+      if (removed.includes(name)) {
+        if (edge === 'start') skipping = name;
+        else if (skipping === name) skipping = null;
+        continue;
+      }
+      if (kept.includes(name)) continue; // drop the marker line itself
+    }
+    if (skipping) continue;
+    const tag = line.match(linePattern);
+    if (tag && removed.includes(tag[1])) continue;
+    if (tag && kept.includes(tag[1])) {
+      output.push(stripMarkerComment(line, `@${kind} ${tag[1]}`));
+      continue;
+    }
+    output.push(line);
+  }
+  if (skipping) throw new Error(`Unterminated @${kind} ${skipping}:start block`);
+  return output.join('\n');
+}
+
+function stripMarkerComment(line, markerText) {
+  const marker = escapeRegExp(markerText);
+  return line
+    .replace(new RegExp(`\\s*\\/\\/\\s*${marker}(?:\\s*\\([^)]*\\))?\\s*$`), '')
+    .replace(new RegExp(`\\s*#\\s*${marker}\\s*$`), '')
+    .replace(new RegExp(`\\s*\\{?\\/\\*\\s*${marker}\\s*\\*\\/\\}?\\s*$`), '')
+    .replace(new RegExp(`\\s*<!--\\s*${marker}\\s*-->`, 'g'), '');
+}
+
+/** Removes `@setup:start` ... `@setup:end` blocks (template-only content). */
+export function removeSetupBlocks(text) {
+  if (!text.includes('@setup:')) return text;
+  const output = [];
+  let skipping = false;
+  for (const line of text.split('\n')) {
+    if (/@setup:start\b/.test(line)) {
+      skipping = true;
+      continue;
+    }
+    if (/@setup:end\b/.test(line)) {
+      skipping = false;
+      continue;
+    }
+    if (!skipping) output.push(line);
+  }
+  if (skipping) throw new Error('Unterminated @setup:start block');
+  return output.join('\n');
+}
+
+export function setPackageMetadata(pkg, inputs, removedModules, manifest) {
+  const next = JSON.parse(JSON.stringify(pkg));
+  next.name = inputs.packageName;
+  next.version = '0.1.0';
+  next.description = inputs.description;
+  next.author = inputs.copyrightHolder;
+  for (const name of removedModules) {
+    const module = manifest.modules[name];
+    for (const dependency of module.packages ?? []) {
+      delete next.dependencies?.[dependency];
+      delete next.devDependencies?.[dependency];
+    }
+    for (const script of module.scripts ?? []) delete next.scripts?.[script];
+  }
+  return next;
+}
+
+export function setCopyright(license, holder, year) {
+  return license.replace(/^Copyright \(c\) .*$/m, `Copyright (c) ${year} ${holder}`);
+}
+
+/** Replaces the first level-one heading and the paragraph after it. */
+export function setReadmeTitle(readme, title, description) {
+  return readme.replace(
+    /^# .*\n(?:\n(?!#)[^\n]+(?:\n[^\n#][^\n]*)*)?/m,
+    `# ${title}\n\n${description}`,
+  );
+}
+
+export function deriveProfile(manifest, keptModules) {
+  const all = Object.keys(manifest.modules);
+  if (keptModules.length === all.length) return 'full';
+  if (keptModules.length === 0) return 'minimal';
+  return 'custom';
+}
+
+/** True for a locale message catalog: `messages/<locale>.json` anywhere in the tree. */
+export function isLocaleCatalog(file, locale) {
+  const parts = file.split(/[\\/]/);
+  return parts.at(-1) === `${locale}.json` && parts.at(-2) === 'messages';
+}
+
+// --- File helpers ----------------------------------------------------------------------------
+
+function isTextFile(file) {
+  const base = path.basename(file);
+  if (base.startsWith('.') && !base.includes('.', 1)) return true; // .gitignore, .npmrc
+  if (base === 'Dockerfile') return true;
+  return TEXT_EXTENSIONS.has(path.extname(file));
+}
+
+function walk(dir, base = dir, skip = SKIP_DIRS) {
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (!skip.has(entry.name)) files.push(...walk(path.join(dir, entry.name), base, skip));
+    } else if (entry.isFile()) {
+      files.push(path.relative(base, path.join(dir, entry.name)));
+    }
+  }
+  return files;
+}
+
+function transformTextFiles(root, transform, { exclude = () => false } = {}) {
+  for (const file of walk(root)) {
+    if (exclude(file) || !isTextFile(file)) continue;
+    const full = path.join(root, file);
+    const before = readFileSync(full, 'utf8');
+    const after = transform(before, file);
+    if (after !== before) writeFileSync(full, after);
+  }
+}
+
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+
+function removeEmptyParents(root, file) {
+  let dir = path.dirname(path.join(root, file));
+  while (dir.startsWith(root) && dir !== root) {
+    try {
+      if (readdirSync(dir).length > 0) return;
+      rmdirSync(dir);
+    } catch {
+      return;
+    }
+    dir = path.dirname(dir);
+  }
+}
+
+/** Files of the staged project that git would track: honors .gitignore, skips node_modules. */
+function listProjectFiles(project) {
+  run('git', ['init', '--quiet'], { cwd: project });
+  const files = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: project,
+  });
+  rmSync(path.join(project, '.git'), { recursive: true, force: true });
+  return files.split('\0').filter(Boolean);
+}
+
+const isUnder = (entries) => (file) =>
+  entries.some((entry) => file === entry || file.startsWith(`${entry}/`));
+
+// --- Inputs ----------------------------------------------------------------------------------
+
+function parseArgs(argv) {
+  const args = { config: null, dryRun: false, yes: false, keepStaging: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--config') args.config = argv[++index];
+    else if (arg === '--dry-run') args.dryRun = true;
+    else if (arg === '--yes') args.yes = true;
+    else if (arg === '--keep-staging') args.keepStaging = true;
+    else if (arg === '--help' || arg === '-h') args.help = true;
+    else throw new Error(`Unknown argument: ${arg}`);
+  }
+  return args;
+}
+
+async function promptInputs(manifest, previousIdentity) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const ask = async (question, fallback) => {
+    const answer = (
+      await rl.question(fallback ? `${question} (${fallback}): ` : `${question}: `)
+    ).trim();
+    return answer === '' ? fallback : answer;
+  };
+  try {
+    const displayName = await ask('Site name shown in the header and titles (e.g. Acme Portal)');
+    const packageName = await ask('npm package name, kebab-case (e.g. acme-portal)');
+    const description = await ask('One-sentence description');
+    const copyrightHolder = await ask('Copyright holder (LICENSE)');
+    const siteUrl = await ask(
+      'Public origin, or keep the placeholder until it is known',
+      previousIdentity.siteUrl,
+    );
+    const keepTurkish = await ask('Keep the Turkish example locale? [y/n]', 'y');
+    const cookiePrefix = await ask('Cookie and storage name prefix', packageName?.split('-')[0]);
+    const modules = [];
+    for (const [moduleName, module] of Object.entries(manifest.modules)) {
+      const keep = await ask(
+        `Keep optional module "${moduleName}"? ${module.description} [y/n]`,
+        'y',
+      );
+      if (/^y/i.test(keep)) modules.push(moduleName);
+    }
+    return {
+      displayName,
+      packageName,
+      description,
+      copyrightHolder,
+      siteUrl,
+      locales: /^y/i.test(keepTurkish) ? ['en', 'tr'] : ['en'],
+      cookiePrefix,
+      modules,
+    };
+  } finally {
+    rl.close();
+  }
+}
+
+async function confirm(question) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y/i.test((await rl.question(`${question} [y/N]: `)).trim());
+  } finally {
+    rl.close();
+  }
+}
+
+// --- Lifecycle -------------------------------------------------------------------------------
+
+class StepError extends Error {
+  constructor(step, message, output) {
+    super(message);
+    this.step = step;
+    this.output = output;
+  }
+}
+
+const log = (message) => console.log(`[init] ${message}`);
+const step = (number, title) => console.log(`\n[init] Step ${number}/8: ${title}`);
+
+function satisfiesEngine(version) {
+  const [major, minor] = version.split('.').map(Number);
+  return major === 26 && minor >= 15;
+}
+
+function stepValidate(inputs, manifest) {
+  step(1, 'Validate inputs and prerequisites');
+  const problems = [];
+  if (!satisfiesEngine(process.versions.node)) {
+    problems.push(`Node.js >=26.15.0 <27 is required (running ${process.versions.node})`);
+  }
+  for (const [tool, toolArgs] of [
+    ['git', ['--version']],
+    [npmCommand, ['--version']],
+  ]) {
+    try {
+      run(tool, toolArgs);
+    } catch {
+      problems.push(`${tool} is required on PATH`);
+    }
+  }
+  const result = validateInputs(inputs);
+  problems.push(...result.problems);
+  const kept = Array.isArray(inputs.modules) ? inputs.modules : [];
+  for (const name of kept) {
+    if (!manifest.modules[name]) problems.push(`Unknown module "${name}"`);
+    for (const dependency of manifest.modules[name]?.dependsOn ?? []) {
+      if (!kept.includes(dependency)) problems.push(`Module "${name}" requires "${dependency}"`);
+    }
+  }
+  if (problems.length > 0) throw new StepError(1, `Invalid input:\n  - ${problems.join('\n  - ')}`);
+  for (const warning of result.warnings) log(`Warning: ${warning}`);
+  const removed = Object.keys(manifest.modules).filter((name) => !kept.includes(name));
+  const keptLocales = inputs.locales;
+  const removedLocales = SUPPORTED_LOCALES.filter((locale) => !keptLocales.includes(locale));
+  return {
+    kept,
+    removed,
+    keptLocales,
+    removedLocales,
+    profile: deriveProfile(manifest, kept),
+  };
+}
+
+function stepSafety(root) {
+  step(2, 'Verify workspace safety');
+  try {
+    run('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root });
+  } catch {
+    throw new StepError(
+      2,
+      'This directory has no commit yet. Commit it once, then run init again:\n' +
+        '  git init && git add -A && git commit -m "chore: import starter"',
+    );
+  }
+  const status = runRaw('git', ['status', '--porcelain=v1', '--untracked-files=all'], {
+    cwd: root,
+  });
+  if (status.trim() !== '') {
+    throw new StepError(
+      2,
+      'The working tree must be clean, including untracked files, so that nothing can be lost.\n' +
+        `Commit, stash or remove these paths, then run init again:\n${status.trimEnd()}`,
+    );
+  }
+  if (existsSync(path.join(root, MARKER_FILE))) {
+    throw new StepError(2, `${MARKER_FILE} exists: this project was already initialized.`);
+  }
+}
+
+function stepStage(root, inputs, plan, manifest, previousIdentity) {
+  step(3, 'Stage a copy of HEAD and remove unselected modules and locales');
+  const staging = mkdtempSync(path.join(tmpdir(), 'tamson-init-'));
+  const project = path.join(staging, 'project');
+  mkdirSync(project);
+  const archive = path.join(staging, 'head.tar');
+  run('git', ['archive', '--format=tar', '-o', archive, 'HEAD'], { cwd: root });
+  run('tar', ['-xf', archive, '-C', project]);
+  rmSync(archive);
+  log(`Staging: ${project}`);
+
+  for (const file of manifest.templateOnly ?? [])
+    rmSync(path.join(project, file), { recursive: true, force: true });
+  for (const name of plan.removed) {
+    for (const file of manifest.modules[name].paths) {
+      rmSync(path.join(project, file), { recursive: true, force: true });
+    }
+    log(`Removed module "${name}"`);
+  }
+  for (const locale of plan.removedLocales) {
+    for (const file of walk(project)) {
+      if (isLocaleCatalog(file, locale)) rmSync(path.join(project, file));
+    }
+    for (const file of manifest.locales?.[locale]?.paths ?? []) {
+      rmSync(path.join(project, file), { recursive: true, force: true });
+    }
+    log(`Removed locale "${locale}"`);
+  }
+
+  const identity = {
+    displayName: inputs.displayName,
+    siteUrl: inputs.siteUrl,
+    cookiePrefix: inputs.cookiePrefix,
+  };
+  const isSetupOnly = isUnder(manifest.setupOnly.paths);
+  const packageNameFiles = new Set(manifest.identity?.packageNameFiles ?? []);
+  const starterName = readJson(path.join(project, 'package.json')).name;
+  // Setup-only files describe the starter itself (and hold marker fixtures); step 8 deletes them.
+  transformTextFiles(
+    project,
+    (text, file) => {
+      let next = applyMarkers(text, 'module', plan);
+      next = applyMarkers(next, 'locale', {
+        removed: plan.removedLocales,
+        kept: plan.keptLocales,
+      });
+      next = next.split(previousIdentity.displayName).join(identity.displayName);
+      if (packageNameFiles.has(file)) next = next.split(starterName).join(inputs.packageName);
+      return next;
+    },
+    { exclude: (file) => isSetupOnly(file) || file === 'package-lock.json' },
+  );
+
+  const readmeFile = path.join(project, 'README.md');
+  if (existsSync(readmeFile)) {
+    writeFileSync(
+      readmeFile,
+      setReadmeTitle(readFileSync(readmeFile, 'utf8'), identity.displayName, inputs.description),
+    );
+  }
+  writeJson(path.join(project, IDENTITY), identity);
+  const pkgFile = path.join(project, 'package.json');
+  writeJson(pkgFile, setPackageMetadata(readJson(pkgFile), inputs, plan.removed, manifest));
+  const licenseFile = path.join(project, 'LICENSE');
+  writeFileSync(
+    licenseFile,
+    setCopyright(
+      readFileSync(licenseFile, 'utf8'),
+      inputs.copyrightHolder,
+      new Date().getFullYear(),
+    ),
+  );
+  return { staging, project, identity };
+}
+
+async function stepDependencies(project) {
+  step(4, 'Reconcile dependencies (npm install, then npm ci)');
+  await runStreaming(npmCommand, ['install', '--no-audit', '--no-fund'], { cwd: project });
+  await runStreaming(npmCommand, ['ci', '--no-audit', '--no-fund'], { cwd: project });
+}
+
+async function stepRegenerate(project) {
+  // Route types come from `next typegen`, which `npm run typecheck` runs in step 6. Removing
+  // tagged lines can leave formatting that Prettier would change, so format first.
+  step(5, 'Format the staged sources');
+  await runStreaming(npxCommand, ['prettier', '--write', '--log-level', 'warn', '.'], {
+    cwd: project,
+  });
+}
+
+/** Reads the staged project and returns a list of identity and locale problems. */
+export function verifyStagedIdentity(project, identity, keptLocales) {
+  const problems = [];
+  const identityFile = path.join(project, IDENTITY);
+  if (!existsSync(identityFile)) return [`${IDENTITY} is missing`];
+  const written = readJson(identityFile);
+  for (const [key, value] of Object.entries(identity)) {
+    if (written[key] !== value) {
+      problems.push(`${IDENTITY}: ${key} is ${JSON.stringify(written[key])}, expected ${value}`);
+    }
+  }
+  const localesFile = path.join(project, 'src/core/i18n/locales.ts');
+  const locales = existsSync(localesFile) ? readFileSync(localesFile, 'utf8') : '';
+  const declared = locales.match(/export const locales = \[([^\]]*)\]/)?.[1] ?? '';
+  const enabled = [...declared.matchAll(/'([a-z]{2})'/g)].map((match) => match[1]);
+  if (enabled.join() !== keptLocales.join()) {
+    problems.push(
+      `locales.ts enables [${enabled.join(', ')}], expected [${keptLocales.join(', ')}]`,
+    );
+  }
+  if (!enabled.includes(DEFAULT_LOCALE)) problems.push(`locales.ts must enable ${DEFAULT_LOCALE}`);
+  for (const locale of keptLocales) {
+    if (!existsSync(path.join(project, 'messages', `${locale}.json`))) {
+      problems.push(`messages/${locale}.json is missing`);
+    }
+  }
+  return problems;
+}
+
+/** Finds leftovers of removed modules and locales and of the starter identity. */
+export function findResidue(
+  project,
+  { manifest, removed, removedLocales, previousIdentity, identity },
+) {
+  const isSetupOnly = isUnder(manifest.setupOnly.paths);
+  const patterns = [
+    ...removed.flatMap((name) =>
+      (manifest.modules[name].residue ?? []).map((text) => [text, 'removed module']),
+    ),
+    ...removedLocales.flatMap((locale) =>
+      (manifest.locales?.[locale]?.residue ?? []).map((text) => [text, 'removed locale']),
+    ),
+  ];
+  if (identity.displayName !== previousIdentity.displayName) {
+    patterns.push([previousIdentity.displayName, 'starter identity']);
+  }
+  if (identity.cookiePrefix !== previousIdentity.cookiePrefix) {
+    patterns.push([`${previousIdentity.cookiePrefix}-session`, 'starter identity']);
+    patterns.push([`${previousIdentity.cookiePrefix}-tips`, 'starter identity']);
+  }
+  const findings = [];
+  for (const file of walk(project)) {
+    if (!isTextFile(file) || isSetupOnly(file)) continue;
+    const text = removeSetupBlocks(readFileSync(path.join(project, file), 'utf8'));
+    for (const [pattern, kind] of patterns) {
+      if (text.includes(pattern)) findings.push(`${file}: "${pattern}" (${kind})`);
+    }
+    for (const locale of removedLocales) {
+      if (isLocaleCatalog(file, locale)) findings.push(`${file}: catalog of a removed locale`);
+    }
+  }
+  return findings;
+}
+
+async function stepVerifyStaging(project, identity, context) {
+  step(6, 'Validate the staged project');
+  try {
+    await runStreaming(npmCommand, ['run', 'validate'], { cwd: project });
+  } catch (error) {
+    throw new StepError(6, 'npm run validate failed in staging', error.output);
+  }
+  const problems = [
+    ...verifyStagedIdentity(project, identity, context.keptLocales),
+    ...findResidue(project, { ...context, identity }),
+  ];
+  if (problems.length > 0) {
+    throw new StepError(6, `Staged project checks failed:\n  - ${problems.join('\n  - ')}`);
+  }
+  log('validate passed; identity, locales and module removal verified');
+}
+
+async function stepApply(root, project, record) {
+  step(7, 'Apply to the working tree');
+  const tracked = run('git', ['ls-files', '-z'], { cwd: root }).split('\0').filter(Boolean);
+  const staged = new Set(listProjectFiles(project));
+  for (const file of tracked) {
+    if (!staged.has(file) && existsSync(path.join(root, file))) {
+      unlinkSync(path.join(root, file));
+      removeEmptyParents(root, file);
+    }
+  }
+  for (const file of staged) {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    copyFileSync(path.join(project, file), target);
+    chmodSync(target, statSync(path.join(project, file)).mode);
+  }
+  log('Files applied; ignored local files (such as .env.local) were left in place');
+  await runStreaming(npmCommand, ['ci', '--no-audit', '--no-fund'], { cwd: root });
+  writeJson(path.join(root, MARKER_FILE), record);
+  log(`Wrote ${MARKER_FILE}`);
+}
+
+async function stepCleanup(root, manifest) {
+  step(8, 'Remove setup-only files');
+  const leftovers = [];
+  for (const file of manifest.setupOnly.paths) {
+    try {
+      rmSync(path.join(root, file), { recursive: true, force: true });
+    } catch {
+      leftovers.push(file);
+    }
+  }
+  const pkgFile = path.join(root, 'package.json');
+  const pkg = readJson(pkgFile);
+  for (const script of manifest.setupOnly.scripts) delete pkg.scripts[script];
+  writeJson(pkgFile, pkg);
+  transformTextFiles(root, (text) => removeSetupBlocks(text));
+  await runStreaming(npxCommand, ['prettier', '--write', '--log-level', 'warn', '.'], {
+    cwd: root,
+  });
+  await runStreaming(npmCommand, ['run', 'lint'], { cwd: root });
+  await runStreaming(npmCommand, ['run', 'typecheck'], { cwd: root });
+  return leftovers;
+}
+
+function printRecovery() {
+  console.error(`
+[init] The working tree was clean and committed before step 7, so every change is visible
+with "git status". To return to HEAD, review and run these commands yourself:
+
+  git restore --source=HEAD --staged --worktree -- .
+  git clean -nd     # preview the untracked files that would be removed
+  git clean -fd     # remove them
+
+Then run "npm run init" again.`);
+}
+
+export async function main(argv = process.argv.slice(2), { cwd = process.cwd() } = {}) {
+  const args = parseArgs(argv);
+  if (args.help) {
+    console.log('Usage: npm run init [-- --config <file>] [--yes] [--dry-run] [--keep-staging]');
+    return 0;
+  }
+  const root = run('git', ['rev-parse', '--show-toplevel'], { cwd });
+  const manifest = readJson(path.join(root, MANIFEST));
+  const previousIdentity = readJson(path.join(root, IDENTITY));
+  const inputs = args.config
+    ? readJson(path.resolve(cwd, args.config))
+    : await promptInputs(manifest, previousIdentity);
+
+  let staging;
+  let applied = false;
+  try {
+    const plan = stepValidate(inputs, manifest);
+    console.log(`
+[init] Plan
+  "${inputs.displayName}", npm ${inputs.packageName}, site ${inputs.siteUrl}, cookies ${inputs.cookiePrefix}-*
+  locales [${plan.keptLocales.join(', ')}]; remove locales [${plan.removedLocales.join(', ')}]
+  profile ${plan.profile}; keep [${plan.kept.join(', ')}]; remove [${plan.removed.join(', ')}]`);
+    stepSafety(root);
+    if (args.dryRun) {
+      log('Dry run: steps 1-2 passed; nothing was written.');
+      return 0;
+    }
+    if (!args.yes && !args.config && !(await confirm('Initialize the project with this plan?'))) {
+      log('Cancelled; nothing was changed.');
+      return 1;
+    }
+    const head = run('git', ['rev-parse', 'HEAD'], { cwd: root });
+    const starterPkg = readJson(path.join(root, 'package.json'));
+    const staged = stepStage(root, inputs, plan, manifest, previousIdentity);
+    staging = staged.staging;
+    await stepDependencies(staged.project).catch((error) => {
+      throw new StepError(4, 'Dependency reconciliation failed', error.output);
+    });
+    await stepRegenerate(staged.project).catch((error) => {
+      throw new StepError(5, 'Formatting the staged project failed', error.output);
+    });
+    await stepVerifyStaging(staged.project, staged.identity, {
+      manifest,
+      removed: plan.removed,
+      removedLocales: plan.removedLocales,
+      keptLocales: plan.keptLocales,
+      previousIdentity,
+    });
+    const record = {
+      starter: manifest.starter,
+      starterVersion: `${starterPkg.version}+${head.slice(0, 12)}`,
+      standardsVersion: manifest.standardsVersion,
+      profile: plan.profile,
+      modules: plan.kept,
+      locales: plan.keptLocales,
+    };
+    applied = true;
+    await stepApply(root, staged.project, record);
+    applied = false;
+    const leftovers = await stepCleanup(root, manifest).catch((error) => {
+      console.error(
+        `[init] Step 8 check failed after completion was recorded:\n${error.output ?? error.message}`,
+      );
+      return manifest.setupOnly.paths.filter((file) => existsSync(path.join(root, file)));
+    });
+    if (leftovers.length > 0) log(`Delete these setup-only files by hand: ${leftovers.join(', ')}`);
+    console.log(`
+[init] Done: ${inputs.displayName} (${plan.profile} profile). Review with "git status", then commit.
+
+Next steps
+  cp .env.example .env.local          # local configuration (never committed)
+  npm run dev                         # http://localhost:3000
+  npm run build && npm start          # production server
+  docker compose up --build           # production image (docs/deployment.md)`);
+    return 0;
+  } catch (error) {
+    const number = error instanceof StepError ? error.step : '?';
+    console.error(`\n[init] Failed at step ${number}: ${error.message}`);
+    if (error.output) console.error(error.output.split('\n').slice(-40).join('\n'));
+    if (applied) printRecovery();
+    else
+      console.error(
+        '[init] The working tree was not changed. Fix the cause and run "npm run init" again.',
+      );
+    return 1;
+  } finally {
+    if (staging && !args.keepStaging) rmSync(staging, { recursive: true, force: true });
+    else if (staging) log(`Staging kept at ${staging}`);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main();
+}

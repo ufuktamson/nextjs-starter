@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { readClientEnv } from './env.client';
 import { readServerEnv } from './env.server';
+import { isPlaceholderUrl } from './site';
 import { ConfigError, isHttpUrl, lazyConfig } from './parse-env';
 import { validateServerConfig } from './startup';
 
@@ -25,6 +26,36 @@ describe('server environment', () => {
     expect(
       readServerEnv({ NODE_ENV: 'production', SITE_URL: 'https://app.example.com' }).SITE_URL,
     ).toBe('https://app.example.com');
+  });
+
+  it('defaults SITE_URL in production to a real identity siteUrl, never to a placeholder', () => {
+    expect(readServerEnv({ NODE_ENV: 'production' }, 'https://acme.dev').SITE_URL).toBe(
+      'https://acme.dev',
+    );
+    expect(
+      readServerEnv(
+        { NODE_ENV: 'production', SITE_URL: 'https://www.acme.dev' },
+        'https://acme.dev',
+      ).SITE_URL,
+    ).toBe('https://www.acme.dev');
+    for (const placeholder of [
+      'https://example.com',
+      'https://shop.example.org',
+      'https://a.test',
+    ]) {
+      expect(() => readServerEnv({ NODE_ENV: 'production' }, placeholder)).toThrow(
+        'SITE_URL is required in production',
+      );
+    }
+  });
+
+  it('recognizes reserved example and test domains as placeholders', () => {
+    expect(isPlaceholderUrl('https://example.com')).toBe(true);
+    expect(isPlaceholderUrl('http://localhost:3000')).toBe(true);
+    expect(isPlaceholderUrl('https://app.invalid')).toBe(true);
+    expect(isPlaceholderUrl('not a url')).toBe(true);
+    expect(isPlaceholderUrl('https://acme.dev')).toBe(false);
+    expect(isPlaceholderUrl('https://notexample.com')).toBe(false);
   });
 
   it('reports every invalid value at once', () => {

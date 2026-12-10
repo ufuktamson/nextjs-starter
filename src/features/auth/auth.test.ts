@@ -154,7 +154,7 @@ describe('return paths', () => {
   });
 
   it('reads the locale from a path', () => {
-    expect(localeOfPath('/tr/account')).toBe('tr');
+    expect(localeOfPath('/tr/account')).toBe('tr'); // @locale tr
     expect(localeOfPath('/account')).toBe('en');
     expect(localeOfPath('/')).toBe('en');
   });
@@ -163,7 +163,7 @@ describe('return paths', () => {
     expect(refreshPath('/tr/account')).toBe('/api/auth/refresh?returnTo=%2Ftr%2Faccount');
     expect(refreshPath('/account', true)).toBe('/api/auth/refresh?returnTo=%2Faccount&retried=1');
     expect(signInPath('en', '/')).toBe('/sign-in');
-    expect(signInPath('tr', '/tr/account')).toBe('/tr/sign-in?returnTo=%2Ftr%2Faccount');
+    expect(signInPath('tr', '/tr/account')).toBe('/tr/sign-in?returnTo=%2Ftr%2Faccount'); // @locale tr
     expect(signInPath('en', '/account', 'unavailable')).toBe(
       '/sign-in?returnTo=%2Faccount&reason=unavailable',
     );

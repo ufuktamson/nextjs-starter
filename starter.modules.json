@@ -1,0 +1,121 @@
+{
+  "starter": "nextjs-starter",
+  "standardsVersion": "2026-12-baseline",
+  "markers": {
+    "module": "Lines tagged `@module <name>` and blocks between `@module <name>:start` and `@module <name>:end` belong to that module",
+    "locale": "Lines tagged `@locale <code>` and `@locale <code>:start`/`:end` blocks exist only while that locale is enabled; `messages/<code>.json` catalogs are deleted with it",
+    "setup": "Blocks between `@setup:start` and `@setup:end` are removed after initialization (step 8)"
+  },
+  "identity": {
+    "file": "site.identity.json",
+    "packageNameFiles": [
+      ".env.example",
+      "src/core/telemetry/config.ts",
+      "src/core/telemetry/telemetry.test.ts"
+    ]
+  },
+  "templateOnly": ["docs/verification.md", "docs/initialization.md"],
+  "setupOnly": {
+    "paths": [
+      "scripts/init-project.mjs",
+      "scripts/init-project.test.mjs",
+      "scripts/lib",
+      "starter.modules.json",
+      ".github/ci"
+    ],
+    "scripts": ["init"]
+  },
+  "locales": {
+    "tr": {
+      "description": "Turkish example locale under /tr",
+      "paths": [],
+      "residue": ["Türkçe", "tr.json"]
+    }
+  },
+  "modules": {
+    "auth": {
+      "description": "Sign-in, registration and sign-out against the reference auth API with an encrypted __Host- session cookie and a refresh Route Handler.",
+      "dependsOn": [],
+      "paths": [
+        "src/features/auth",
+        "src/app/[locale]/(main)/sign-in",
+        "src/app/[locale]/(main)/register",
+        "src/app/[locale]/(protected)",
+        "src/app/api/auth",
+        "contracts",
+        "scripts/auth-stub-server.mjs",
+        "scripts/auth-stub-server.d.mts",
+        "scripts/auth-stub-server.test.mjs",
+        "e2e/auth.spec.ts",
+        "docs/modules/auth.md",
+        "docs/adr/0003-encrypted-cookie-session-with-refresh-route.md",
+        "docs/adr/0004-local-auth-stub-server.md",
+        "docs/adr/0005-hand-written-contract-types-with-a-contract-test.md"
+      ],
+      "packages": [],
+      "scripts": ["auth:stub"],
+      "env": ["AUTH_API_URL", "SESSION_SECRET"],
+      "residue": [
+        "features/auth",
+        "AUTH_API_URL",
+        "SESSION_SECRET",
+        "auth-stub",
+        "auth:stub",
+        "AccountBoundary",
+        "api/auth"
+      ]
+    },
+    "query": {
+      "description": "TanStack Query provider and a live service-status widget polling /api/health.",
+      "dependsOn": [],
+      "paths": [
+        "src/core/query",
+        "src/features/status",
+        "e2e/query.spec.ts",
+        "docs/modules/query.md"
+      ],
+      "packages": ["@tanstack/react-query"],
+      "scripts": [],
+      "env": [],
+      "residue": ["@tanstack/react-query", "core/query", "features/status", "ServiceStatus"]
+    },
+    "state": {
+      "description": "Zustand client state shared across routes: dismissible tips persisted in localStorage.",
+      "dependsOn": [],
+      "paths": ["src/features/tips", "e2e/state.spec.ts", "docs/modules/state.md"],
+      "packages": ["zustand"],
+      "scripts": [],
+      "env": [],
+      "residue": ["zustand", "features/tips", "TipsBanner", "RestoreTips"]
+    },
+    "uploads": {
+      "description": "File upload with progress (Axios) to an origin-, size- and type-checked Route Handler.",
+      "dependsOn": [],
+      "paths": [
+        "src/features/uploads",
+        "src/app/[locale]/(main)/uploads",
+        "src/app/api/uploads",
+        "e2e/uploads.spec.ts",
+        "docs/modules/uploads.md",
+        "docs/adr/0006-axios-only-for-upload-progress.md"
+      ],
+      "packages": ["axios"],
+      "scripts": [],
+      "env": [],
+      "residue": ["axios", "features/uploads", "api/uploads", "uploadsNavItem"]
+    },
+    "telemetry": {
+      "description": "OpenTelemetry traces exported over OTLP/HTTP from instrumentation.ts; inert without an endpoint.",
+      "dependsOn": [],
+      "paths": ["src/core/telemetry", "docs/modules/telemetry.md"],
+      "packages": [
+        "@opentelemetry/api",
+        "@opentelemetry/sdk-node",
+        "@opentelemetry/exporter-trace-otlp-http"
+      ],
+      "scripts": [],
+      "env": ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SERVICE_NAME"],
+      "residue": ["@opentelemetry", "OTEL_", "core/telemetry", "registerTelemetry"]
+    }
+  }
+}
