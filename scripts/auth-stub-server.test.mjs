@@ -193,11 +193,14 @@ describe('registerUser', () => {
   });
 
   it('rejects duplicates and invalid input', async () => {
-    const duplicate = await call('POST', '/v1/users', { ...DEMO_USER, password: 'long enough' });
+    const duplicate = await call('POST', '/v1/users', {
+      ...DEMO_USER,
+      password: 'long enough now',
+    });
     assert.equal(duplicate.body.code, 'EMAIL_TAKEN');
     const invalid = await call('POST', '/v1/users', {
       email: 'a@b.co',
-      password: 'short',
+      password: 'elevenchars',
       displayName: '',
     });
     assert.equal(invalid.status, 422);
@@ -210,7 +213,7 @@ describe('registerUser', () => {
       (
         await call('POST', '/v1/users', {
           email: 'a@b.co',
-          password: 'long enough',
+          password: 'long enough now',
           displayName: 'A',
         })
       ).status,

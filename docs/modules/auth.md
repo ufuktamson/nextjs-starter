@@ -4,6 +4,11 @@ Email and password sign-in, registration and sign-out against a REST API that im
 `contracts/openapi.json` (the reference auth API of engineering-standards), with access and refresh
 tokens. Removable at initialization; it adds no package.
 
+Registration uses the shared 12–128 character password rule. Existing-account sign-in
+continues to accept shorter passwords. The client translates server-side registration
+validation, including rejected common passwords. The local stub exercises a representative
+common-password rejection. NestJS owns the production password policy.
+
 ## Operations
 
 | Operation         | Contract                         | In this app                                      |

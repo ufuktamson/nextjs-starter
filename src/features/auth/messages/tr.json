@@ -40,11 +40,14 @@
       "emailTaken": "Bu e-posta adresiyle kayıtlı bir hesap zaten var.",
       "passwordRequired": "Parolanızı girin.",
       "passwordTooShort": "En az 12 karakter kullanın.",
+      "passwordCommon": "Daha az kullanılan bir parola seçin.",
+      "passwordRejected": "Farklı bir parola seçin.",
       "passwordTooLong": "En fazla 128 karakter kullanın.",
       "displayNameRequired": "Bir görünen ad girin.",
       "displayNameTooLong": "En fazla 60 karakter kullanın.",
       "invalidCredentials": "E-posta veya parola hatalı.",
       "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
+      "registrationInvalid": "Kayıt bilgilerinizi kontrol edin.",
       "registrationDisabled": "Kayıt kullanılamıyor. Hesap için bir yöneticiye başvurun.",
       "unavailable": "Hizmete şu anda ulaşılamıyor. Lütfen yeniden deneyin."
     }

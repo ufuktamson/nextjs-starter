@@ -11,6 +11,8 @@ import {
   type TokenPair,
 } from './api/types';
 
+import { registerSchema, signInSchema } from './schemas';
+
 /**
  * The hand-written types in api/types.ts must match contracts/openapi.json. Each sample below
  * lists every property of its type (the compiler enforces that), and the test compares those
@@ -83,6 +85,20 @@ describe('auth contract', () => {
       expect([...(schema?.required ?? [])].sort()).toEqual([...requiredInTypes[name]].sort());
     },
   );
+
+  it('matches the registration length in the local schema and preserves short sign-in', async () => {
+    const { minLength, maxLength } =
+      contract.components.schemas.RegisterUserRequest.properties.password;
+    for (const password of ['x'.repeat(minLength), 'x'.repeat(maxLength)])
+      await expect(registerSchema.validateAt('password', { password })).resolves.toBe(password);
+    await expect(
+      registerSchema.validateAt('password', { password: 'x'.repeat(minLength - 1) }),
+    ).rejects.toThrow();
+    await expect(
+      registerSchema.validateAt('password', { password: 'x'.repeat(maxLength + 1) }),
+    ).rejects.toThrow();
+    await expect(signInSchema.validateAt('password', { password: 'short' })).resolves.toBe('short');
+  });
 
   it('implements exactly the operations of the contract', () => {
     expect(operations.map((entry) => entry.operation.operationId).sort()).toEqual(

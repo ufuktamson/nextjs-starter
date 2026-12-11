@@ -166,6 +166,17 @@ describe('registration', () => {
     expect(me.body).toMatchObject({ email: user.email, displayName: user.displayName });
   });
 
+  it('maps server password validation to a localized field key', async () => {
+    expect(
+      await register({
+        email: 'common-password@example.com',
+        displayName: 'Common Password',
+        password: 'password1234',
+      }),
+    ).toEqual({ status: 'invalid', fieldErrors: { password: 'passwordCommon' } });
+    expect(await readSession()).toBeNull();
+  });
+
   it('reports a taken email on the field', async () => {
     const user = await newUser();
     request.reset();

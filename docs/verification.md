@@ -138,3 +138,11 @@ behavior.
   non-default identity, kept English and removed all five modules and their owned dependencies.
   The production build and all 18 desktop and mobile Playwright journeys passed. The unchanged
   minimal-profile Docker evidence above remains applicable.
+
+## Phase 3 password contract synchronization
+
+Reference auth contract 2.0 requires 12–128 characters for registration and new passwords.
+The existing-account sign-in path retains its original validation. Targeted checks passed
+on Node 26.15.0: ESLint, TypeScript, 84 Vitest auth tests and 18 Node stub tests.
+The auth suite exercised the registration boundary, short existing-account sign-in input
+and localized server password-policy errors.

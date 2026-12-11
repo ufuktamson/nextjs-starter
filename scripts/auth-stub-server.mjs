@@ -199,8 +199,12 @@ export function createAuthStub({
 
     'POST /v1/users': (body) => {
       if (!registrationEnabled) return problem(404, 'NOT_FOUND', 'Not found');
-      const errors = check(body, { email, password: length(8, 128), displayName: length(1, 60) });
+      const errors = check(body, { email, password: length(12, 128), displayName: length(1, 60) });
       if (errors.length) return validationError(errors);
+      if (body.password.toLowerCase().replace(/\s+/g, '') === 'password1234')
+        return validationError([
+          { field: 'password', code: 'commonPassword', message: 'Password is too common' },
+        ]);
       if (state.users.has(body.email.toLowerCase())) {
         return problem(409, 'EMAIL_TAKEN', 'Email already registered');
       }

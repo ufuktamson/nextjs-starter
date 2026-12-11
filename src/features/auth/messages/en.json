@@ -40,11 +40,14 @@
       "emailTaken": "An account with this email already exists.",
       "passwordRequired": "Enter your password.",
       "passwordTooShort": "Use at least 12 characters.",
+      "passwordCommon": "Choose a less common password.",
+      "passwordRejected": "Choose a different password.",
       "passwordTooLong": "Use at most 128 characters.",
       "displayNameRequired": "Enter a display name.",
       "displayNameTooLong": "Use at most 60 characters.",
       "invalidCredentials": "The email or password is incorrect.",
       "rateLimited": "Too many attempts. Wait a minute and try again.",
+      "registrationInvalid": "Check your registration details.",
       "registrationDisabled": "Registration is not available. Ask an administrator for an account.",
       "unavailable": "The service is unavailable right now. Please try again."
     }

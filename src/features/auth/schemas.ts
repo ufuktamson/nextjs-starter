@@ -21,7 +21,12 @@ export type RegisterInput = InferType<typeof registerSchema>;
 
 /** Outcome codes the forms translate (Auth.errors.<code>). */
 export type AuthFailure =
-  'invalidCredentials' | 'rateLimited' | 'emailTaken' | 'registrationDisabled' | 'unavailable';
+  | 'invalidCredentials'
+  | 'rateLimited'
+  | 'emailTaken'
+  | 'registrationInvalid'
+  | 'registrationDisabled'
+  | 'unavailable';
 
 export type AuthActionResult =
   | { status: 'error'; failure: AuthFailure }

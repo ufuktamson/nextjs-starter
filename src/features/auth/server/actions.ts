@@ -54,6 +54,30 @@ function failureFor(error: AppError): AuthFailure {
   }
 }
 
+function registrationFieldErrors(error: AppError): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const { field, code } of error.fields) {
+    if (field === 'password') {
+      switch (code) {
+        case 'minLength':
+          fields.password = 'passwordTooShort';
+          break;
+        case 'maxLength':
+          fields.password = 'passwordTooLong';
+          break;
+        case 'commonPassword':
+          fields.password = 'passwordCommon';
+          break;
+        default:
+          fields.password = 'passwordRejected';
+      }
+    } else if (field === 'email') fields.email = 'emailInvalid';
+    else if (field === 'displayName')
+      fields.displayName = code === 'maxLength' ? 'displayNameTooLong' : 'displayNameRequired';
+  }
+  return fields;
+}
+
 const returnToOf = (input: unknown): string =>
   safeReturnTo((input as { returnTo?: unknown } | null)?.returnTo);
 
@@ -109,6 +133,12 @@ export async function register(input: unknown): Promise<AuthActionResult> {
     await startSession(pair, log, requestId);
   } catch (error) {
     if (!isAppError(error)) throw error;
+    if (error.code === 'VALIDATION_ERROR') {
+      const fieldErrors = registrationFieldErrors(error);
+      return Object.keys(fieldErrors).length > 0
+        ? { status: 'invalid', fieldErrors }
+        : { status: 'error', failure: 'registrationInvalid' };
+    }
     const failure = failureFor(error);
     log.warn('registration failed', { code: error.code, failure });
     if (failure === 'emailTaken')
