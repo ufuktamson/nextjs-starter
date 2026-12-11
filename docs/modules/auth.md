@@ -128,8 +128,8 @@ to expire access tokens for a single test account. It is never bundled and never
 ## Against a real API
 
 `npm run test:e2e:live` runs `e2e-live/` against the API at `LIVE_API_URL` instead of the stub: run
-`npm run build` first. It covers registration with server-side password errors in both locales,
-sign-out, account switching, refresh after real access-token expiry across tabs, a trusted-edge
+`npm run build` first. It covers registration with server-side password errors in each enabled locale
+(the Turkish steps are removed with the locale), sign-out, account switching, refresh after real access-token expiry across tabs, a trusted-edge
 rate-limit check, and fresh sign-in after an API outage. The outage test takes
 `LIVE_API_STOP_COMMAND` and `LIVE_API_START_COMMAND` as JSON arrays with the executable first and
 each argument as a separate string. The engineering-standards integration runner provides them.

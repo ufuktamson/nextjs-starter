@@ -8,11 +8,16 @@ import type { AddressInfo } from 'node:net';
 import type { BrowserContext, Page } from '@playwright/test';
 
 import en from '../src/features/auth/messages/en.json' with { type: 'json' };
-import tr from '../src/features/auth/messages/tr.json' with { type: 'json' };
+import tr from '../src/features/auth/messages/tr.json' with { type: 'json' }; // @locale tr
 import identity from '../site.identity.json' with { type: 'json' };
 import { expect, test, uniqueEmail } from '../e2e/fixtures';
 
 const t = en.Auth;
+// Initialization drops the Turkish entries with the locale (@locale markers).
+const locales = {
+  en: { prefix: '', messages: en.Auth },
+  tr: { prefix: '/tr', messages: tr.Auth }, // @locale tr
+};
 const COOKIE = `__Host-${identity.cookiePrefix}-session`;
 const PASSWORD = 'violet anchor maple orbit';
 const ttlSeconds = Number(process.env.LIVE_ACCESS_TOKEN_TTL_SECONDS ?? 0);
@@ -48,10 +53,10 @@ async function signIn(page: Page, credentials: { email: string; password: string
 async function register(
   page: Page,
   account: { email: string; password: string; displayName: string },
-  locale: 'en' | 'tr' = 'en',
+  locale: keyof typeof locales = 'en',
 ) {
-  const messages = locale === 'en' ? en.Auth : tr.Auth;
-  await page.goto(`${locale === 'en' ? '' : '/tr'}/register?returnTo=%2Faccount`);
+  const { prefix, messages } = locales[locale];
+  await page.goto(`${prefix}/register?returnTo=%2Faccount`);
   await page.getByLabel(messages.register.displayName).fill(account.displayName);
   await page.getByLabel(messages.register.email).fill(account.email);
   await page.getByLabel(messages.register.password).fill(account.password);
@@ -74,17 +79,19 @@ async function expectAccount(page: Page, email: string) {
 
 test.describe.configure({ mode: 'serial' });
 
-test('@web-first registers the shared account with server-side policy errors in both locales', async ({
+test('@web-first registers the shared account with server-side policy errors in each locale', async ({
   page,
 }) => {
   test.skip(shared.email === '', 'LIVE_SHARED_EMAIL is not set');
   // 12 characters pass the client rule; the API rejects them as a common password.
   await register(page, { ...shared, password: 'password1234' });
   await expect(page.getByText(t.errors.passwordCommon)).toBeVisible();
+  // @locale tr:start
   await register(page, { ...shared, password: 'password1234' }, 'tr');
   await expect(page.getByText(tr.Auth.errors.passwordCommon)).toBeVisible();
   // Visiting /tr stored the locale preference; unprefixed paths would redirect to Turkish.
   await page.context().clearCookies();
+  // @locale tr:end
 
   await register(page, shared);
   await expectAccount(page, shared.email);
@@ -96,9 +103,7 @@ test('@web-first registers the shared account with server-side policy errors in 
   await expect(page.getByText(t.errors.emailTaken)).toBeVisible();
 });
 
-test('signs out, protects the account page and shows invalid credentials in Turkish', async ({
-  page,
-}) => {
+test('signs out and protects the account page', async ({ page }) => {
   const email = uniqueEmail('live-signout');
   await register(page, { email, password: PASSWORD, displayName: 'Sign Out' });
   await expectAccount(page, email);
@@ -106,6 +111,7 @@ test('signs out, protects the account page and shows invalid credentials in Turk
   await expect(page).toHaveURL('/');
   await page.goto('/account');
   await expect(page).toHaveURL('/sign-in?returnTo=%2Faccount');
+  // @locale tr:start
 
   await page.goto('/tr/sign-in');
   await page.getByLabel(tr.Auth.signIn.email).fill(email);
@@ -114,6 +120,7 @@ test('signs out, protects the account page and shows invalid credentials in Turk
   await expect(
     page.getByRole('alert').filter({ hasText: tr.Auth.errors.invalidCredentials }),
   ).toBeVisible();
+  // @locale tr:end
 });
 
 test('switches accounts in one browser and keeps parallel browsers isolated', async ({

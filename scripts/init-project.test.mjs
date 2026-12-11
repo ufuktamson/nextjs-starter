@@ -427,3 +427,23 @@ describe('workspace safety before apply', () => {
     }
   });
 });
+
+describe('repository locale markers', () => {
+  // Found by create-tamson-app: the full profile without Turkish failed in staging because a
+  // file kept by its module still imported a deleted Turkish catalog.
+  it('leaves no reference to a removed locale catalog in files that stay', () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    const manifest = JSON.parse(readFileSync(path.join(root, 'starter.modules.json'), 'utf8'));
+    const setupOnly = manifest.setupOnly.paths;
+    const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\0')
+      .filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file))
+      .filter((file) => !setupOnly.some((entry) => file === entry || file.startsWith(`${entry}/`)));
+    const leftovers = files.filter((file) => {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      const kept = applyMarkers(text, 'locale', { removed: ['tr'], kept: ['en'] });
+      return /\/tr\.json['"]/.test(kept);
+    });
+    assert.deepEqual(leftovers, []);
+  });
+});
