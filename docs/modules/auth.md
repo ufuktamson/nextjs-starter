@@ -106,17 +106,15 @@ protocol-relative, backslash and API targets, including after path normalization
 
 ## Configuration
 
-| Variable                      | Default (development and tests) | Production                                             |
-| ----------------------------- | ------------------------------- | ------------------------------------------------------ |
-| `AUTH_API_URL`                | `http://127.0.0.1:4010`         | Required, absolute URL                                 |
-| `SESSION_SECRET`              | Random per process              | Required, 32+ bytes, canonical unpadded base64url      |
-| `AUTH_FORWARD_CLIENT_ADDRESS` | `false`                         | `true` only behind a proxy that sets `X-Forwarded-For` |
+| Variable                      | Default (development and tests) | Production                                                   |
+| ----------------------------- | ------------------------------- | ------------------------------------------------------------ |
+| `AUTH_API_URL`                | `http://127.0.0.1:4010`         | Required, absolute URL                                       |
+| `SESSION_SECRET`              | Random per process              | Required, 32+ bytes, canonical unpadded base64url            |
+| `AUTH_FORWARD_CLIENT_ADDRESS` | `false`                         | `true` only behind an edge that overwrites `X-Forwarded-For` |
 
-The auth API limits sign-in and registration per client. Without forwarding, every visitor reaches the
-API from this server's address and shares one limit. Behind a reverse proxy that sets
-`X-Forwarded-For`, set `AUTH_FORWARD_CLIENT_ADDRESS=true` and configure the API to trust only this
-server's address (NestJS starter: `TRUST_PROXY`). Never enable it when clients can reach this server
-directly: they could then choose the address the API sees.
+The auth API limits sign-in and registration per client. Without forwarding, visitors share the
+web server's limit. Enable forwarding only after configuring the
+[trusted edge and exact API peers](../deployment.md#forwarding-the-visitor-address-to-the-auth-api).
 
 ## Local stub
 
@@ -131,10 +129,10 @@ to expire access tokens for a single test account. It is never bundled and never
 
 `npm run test:e2e:live` runs `e2e-live/` against the API at `LIVE_API_URL` instead of the stub: run
 `npm run build` first. It covers registration with server-side password errors in both locales,
-sign-out, account switching, refresh after real access-token expiry across tabs, per-client rate
-limits and an API outage. The outage test needs `LIVE_API_STOP_COMMAND` and
-`LIVE_API_START_COMMAND`. engineering-standards' `scripts/integration/auth-integration.mjs` runs it
-together with the React Native live test against the NestJS starter.
+sign-out, account switching, refresh after real access-token expiry across tabs, a trusted-edge
+rate-limit check, and fresh sign-in after an API outage. The outage test takes
+`LIVE_API_STOP_COMMAND` and `LIVE_API_START_COMMAND` as JSON arrays with the executable first and
+each argument as a separate string. The engineering-standards integration runner provides them.
 
 ## Contract types
 

@@ -1,7 +1,9 @@
 // @module auth (the whole file belongs to the optional auth module)
 // Journeys against a real API that implements contracts/openapi.json (for example the NestJS
 // starter), not the stub. Run with `npm run test:e2e:live`; see docs/modules/auth.md.
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 import type { BrowserContext, Page } from '@playwright/test';
 
@@ -36,8 +38,8 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
-async function signIn(page: Page, credentials: { email: string; password: string }) {
-  await page.goto('/sign-in?returnTo=%2Faccount');
+async function signIn(page: Page, credentials: { email: string; password: string }, origin = '') {
+  await page.goto(`${origin}/sign-in?returnTo=%2Faccount`);
   await page.getByLabel(t.signIn.email).fill(credentials.email);
   await page.getByLabel(t.signIn.password).fill(credentials.password);
   await page.getByRole('button', { name: t.signIn.submit }).click();
@@ -140,7 +142,7 @@ test('switches accounts in one browser and keeps parallel browsers isolated', as
   await other.close();
 });
 
-test('refreshes after the real access token expires, once for several tabs', async ({
+test('refreshes after the real access token expires across several tabs', async ({
   page,
   context,
 }) => {
@@ -161,47 +163,100 @@ test('refreshes after the real access token expires, once for several tabs', asy
   expect(after?.value).not.toBe(before?.value);
 });
 
-test('keeps per-client sign-in rate limits separate for different clients', async ({
-  page,
-  browser,
-}) => {
-  const email = uniqueEmail('live-limit');
-  await register(page, { email, password: PASSWORD, displayName: 'Limit' });
-  await page.context().clearCookies();
-  // The API allows 10 sign-in attempts per client and minute.
-  for (let attempt = 0; attempt < 11; attempt += 1) {
-    await signIn(page, { email, password: 'wrong password attempt' });
-    await expect(page.getByRole('alert').filter({ hasText: /./ }).first()).toBeVisible();
-  }
-  await expect(page.getByRole('alert').filter({ hasText: t.errors.rateLimited })).toBeVisible();
-
-  const other = await browser.newContext({
-    extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.252' },
+/** Each listener gives the test a separate edge-verified visitor, independent of request headers. */
+async function trustedEdge(upstream: string, verifiedAddress: string) {
+  const server = createServer((incoming, response) => {
+    const outgoing = request(
+      upstream,
+      {
+        method: incoming.method,
+        path: incoming.url,
+        headers: {
+          ...incoming.headers,
+          'x-forwarded-for': verifiedAddress,
+          'x-forwarded-host': incoming.headers.host,
+          'x-forwarded-proto': 'http',
+        },
+      },
+      (upstreamResponse) => {
+        response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
+        upstreamResponse.pipe(response);
+      },
+    );
+    outgoing.on('error', (error) => response.destroy(error));
+    incoming.pipe(outgoing);
   });
-  const otherPage = await other.newPage();
-  await signIn(otherPage, { email, password: PASSWORD });
-  await expectAccount(otherPage, email);
-  await other.close();
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    url: `http://localhost:${String((server.address() as AddressInfo).port)}`,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      }),
+  };
+}
+
+test('keeps forged forwarding headers in the same rate-limit bucket behind a trusted edge', async ({
+  baseURL,
+  browser,
+  context,
+  page,
+}) => {
+  if (!baseURL) throw new Error('The live suite requires a Next.js upstream URL.');
+  const first = await trustedEdge(baseURL, '198.51.100.251');
+  const second = await trustedEdge(baseURL, '198.51.100.252');
+  const other = await browser.newContext({ baseURL: second.url });
+  try {
+    const email = uniqueEmail('live-limit');
+    const otherPage = await other.newPage();
+    await register(otherPage, { email, password: PASSWORD, displayName: 'Limit' });
+    await expectAccount(otherPage, email);
+    await other.clearCookies();
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await context.setExtraHTTPHeaders({ 'x-forwarded-for': `203.0.113.${String(attempt + 1)}` });
+      await signIn(page, { email, password: 'wrong password attempt' }, first.url);
+      await expect(
+        page.getByRole('alert').filter({ hasText: t.errors.invalidCredentials }),
+      ).toBeVisible();
+    }
+    await context.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.11, 203.0.113.12' });
+    await signIn(page, { email, password: PASSWORD }, first.url);
+    await expect(page.getByRole('alert').filter({ hasText: t.errors.rateLimited })).toBeVisible();
+
+    await other.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.11, 203.0.113.12' });
+    await signIn(otherPage, { email, password: PASSWORD });
+    await expectAccount(otherPage, email);
+  } finally {
+    await other.close();
+    await Promise.all([first.close(), second.close()]);
+  }
 });
 
-test('reports the API as unavailable while it is down and recovers the session', async ({
-  page,
-}) => {
+test('reports the API as unavailable and allows fresh sign-in after restart', async ({ page }) => {
   const stop = process.env.LIVE_API_STOP_COMMAND;
   const start = process.env.LIVE_API_START_COMMAND;
   test.skip(!stop || !start, 'LIVE_API_STOP_COMMAND and LIVE_API_START_COMMAND are not set');
   test.setTimeout(180_000);
+  const [stopFile, ...stopArgs] = JSON.parse(stop ?? '') as [string, ...string[]];
+  const [startFile, ...startArgs] = JSON.parse(start ?? '') as [string, ...string[]];
   const email = uniqueEmail('live-outage');
   await register(page, { email, password: PASSWORD, displayName: 'Outage' });
   await expectAccount(page, email);
 
-  execSync(stop ?? '', { stdio: 'ignore' });
+  execFileSync(stopFile, stopArgs, { stdio: 'ignore' });
   try {
     await page.context().clearCookies();
     await signIn(page, { email, password: PASSWORD });
     await expect(page.getByRole('alert').filter({ hasText: t.errors.unavailable })).toBeVisible();
   } finally {
-    execSync(start ?? '', { stdio: 'ignore' });
+    execFileSync(startFile, startArgs, { stdio: 'ignore' });
   }
   await signIn(page, { email, password: PASSWORD });
   await expectAccount(page, email);

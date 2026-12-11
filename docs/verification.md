@@ -168,3 +168,17 @@ Node 26.15.0, Chrome, macOS arm64.
   - `npm run build`, then `npm run test:e2e`: 58 of 58.
   - actionlint 1.7.12: no findings.
 - **Not run:** hosted GitHub Actions. G-NX1 remains open.
+
+### Phase 4 delta-review checks
+
+- The live three-tab journey observed a changed credential and successful account loads. The
+  stub-backed auth integration tests count refresh calls for single-flight.
+- Two targeted live journeys passed against NestJS in Compose using cached images and the existing
+  Next.js production build. The proxy regression varied forged forwarding headers for one
+  visitor, observed `RATE_LIMITED`, and signed in a second visitor. The regression failed when
+  the test edge preserved the forged header. The outage journey reported
+  `unavailable` and performed a fresh sign-in after restart. The Compose path contained spaces,
+  a dollar sign and shell metacharacters.
+- The forwarding and stub-backed auth suites passed 40 tests. Compose rendered the Next.js
+  port on `127.0.0.1` only. Production forwarding stays off by default and requires the
+  [trusted-edge deployment boundary](deployment.md#forwarding-the-visitor-address-to-the-auth-api).
