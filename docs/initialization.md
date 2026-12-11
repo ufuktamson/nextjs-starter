@@ -17,8 +17,8 @@ page. The lifecycle is engineering-standards' project initialization (stage, ver
 | `modules`         | Keys of `starter.modules.json`                                                                 | Optional modules to keep                                                              |
 | `localApiUrl`     | Optional absolute `http(s)` URL; only with `auth`                                              | `AUTH_API_URL` in the local `.env.local` (default `http://127.0.0.1:4000`)            |
 
-`packageName` and `cookiePrefix` are derived from `displayName` when omitted, also in a config
-file; given values always win.
+When omitted, also in a config file, `packageName` and `cookiePrefix` are derived from
+`displayName` and `locales` is both English and Turkish; given values always win.
 
 The interactive run asks for the site name, a description (suggested), the copyright holder (never
 suggested: it is a legal statement), the public web address, a feature profile (**Recommended**:

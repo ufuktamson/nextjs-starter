@@ -109,8 +109,14 @@ describe('derived defaults', () => {
       displayName: 'Acme Portal',
       packageName: 'acme-portal',
       cookiePrefix: 'acme-portal',
+      locales: ['en', 'tr'],
     });
-    const explicit = { displayName: 'Acme Portal', packageName: 'portal', cookiePrefix: 'acme' };
+    const explicit = {
+      displayName: 'Acme Portal',
+      packageName: 'portal',
+      cookiePrefix: 'acme',
+      locales: ['en'],
+    };
     assert.deepEqual(deriveInputs(explicit), explicit);
   });
 });

@@ -149,9 +149,9 @@ export function toCookiePrefix(packageName) {
 }
 
 /**
- * Fills inputs that can be derived and were not given: packageName from displayName and
- * cookiePrefix from packageName. Given values always win, so existing config files keep their
- * meaning.
+ * Fills inputs that can be derived and were not given: packageName from displayName,
+ * cookiePrefix from packageName, and every supported locale (the interactive default). Given
+ * values always win, so existing config files keep their meaning.
  */
 export function deriveInputs(inputs) {
   const derived = { ...inputs };
@@ -162,5 +162,6 @@ export function deriveInputs(inputs) {
   if (derived.cookiePrefix === undefined && typeof derived.packageName === 'string') {
     derived.cookiePrefix = toCookiePrefix(derived.packageName);
   }
+  derived.locales ??= [...SUPPORTED_LOCALES];
   return derived;
 }
