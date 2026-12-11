@@ -14,9 +14,9 @@ export function localizedPath(locale: Locale, path: string): string {
 const REFRESH_ROUTE = '/api/auth/refresh';
 
 /** The refresh Route Handler URL that returns to `returnTo` afterwards. */
-export function refreshPath(returnTo: string, retried = false): string {
+export function refreshPath(returnTo: string, attempt: 0 | 1 | 2 = 0): string {
   const query = new URLSearchParams({ returnTo });
-  if (retried) query.set('retried', '1');
+  if (attempt > 0) query.set('retried', String(attempt));
   return `${REFRESH_ROUTE}?${query.toString()}`;
 }
 

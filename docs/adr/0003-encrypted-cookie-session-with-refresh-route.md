@@ -1,6 +1,6 @@
 # ADR-0003: Encrypted cookie session with a refresh Route Handler
 
-- Status: Accepted
+- Status: Superseded by [ADR-0008](0008-auth-session-generations.md)
 - Date: 2026-12-10
 - Scope: nextjs-starter (auth module)
 

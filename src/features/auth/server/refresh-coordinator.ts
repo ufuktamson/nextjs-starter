@@ -10,6 +10,8 @@ export interface RefreshCoordinator {
     refreshToken: string,
     call: Refresh,
   ) => Promise<{ pair: TokenPair; ownsWrite: boolean }>;
+  /** True while this process remembers a successful rotation of this refresh token. */
+  rotatedRecently: (refreshToken: string) => boolean;
 }
 
 const REUSE_WINDOW_MS = 10_000;
@@ -41,6 +43,9 @@ export function createRefreshCoordinator(now: () => number = Date.now): RefreshC
         .finally(() => inFlight.delete(key));
       inFlight.set(key, promise);
       return { pair: await promise, ownsWrite: true };
+    },
+    rotatedRecently(refreshToken) {
+      return (recent.get(tokenKey(refreshToken))?.until ?? 0) > now();
     },
   };
 }

@@ -11,3 +11,4 @@ Accepted ADRs are append-only; a change of mind is a new ADR that supersedes the
 - [ADR-0006](0006-axios-only-for-upload-progress.md): Axios only for upload progress <!-- @module uploads -->
 - [ADR-0007](0007-standalone-output-and-docker-image.md): standalone output and a minimal Docker image
 - [ADR-0008](0008-auth-session-generations.md): isolate encrypted credentials by browser session generation <!-- @module auth -->
+- [ADR-0009](0009-authenticated-selector-and-client-address.md): authenticated session selector and forwarded client address <!-- @module auth -->

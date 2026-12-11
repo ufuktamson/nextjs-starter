@@ -14,8 +14,9 @@ import {
   SessionSupersededError,
   withSession,
 } from './auth-service';
+import { getRefreshCoordinator } from './refresh-coordinator';
 import { isAccessTokenExpired } from './session-codec';
-import { endCredential, readSession } from './session-store';
+import { clearInactiveCookies, endCredential, readSession } from './session-store';
 
 /** A relative redirect: the browser resolves it against the URL it requested. */
 const seeOther = (location: string): Response =>
@@ -46,11 +47,13 @@ async function isAccessTokenAccepted(token: string, requestId: string | null): P
 export async function handleRefreshRequest(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const returnTo = safeReturnTo(url.searchParams.get('returnTo'));
-  const retried = url.searchParams.get('retried') === '1';
+  const retried = url.searchParams.get('retried');
+  const attempt = retried === '2' ? 2 : retried === '1' ? 1 : 0;
   const locale = localeOfPath(returnTo);
   const requestId = request.headers.get(REQUEST_ID_HEADER);
   const log = getLogger().child({ requestId, route: 'auth.refresh' });
 
+  await clearInactiveCookies();
   const session = await readSession();
   if (!session) return seeOther(signInPath(locale, returnTo));
   try {
@@ -58,19 +61,24 @@ export async function handleRefreshRequest(request: Request): Promise<Response> 
     if (unexpired && (await isAccessTokenAccepted(session.accessToken, requestId))) {
       return seeOther(returnTo);
     }
-    // A follow-up carries the browser's latest cookie. Never rotate again on that retry.
-    if (retried) return seeOther(signInPath(locale, returnTo));
+    // A follow-up carries the browser's latest cookie. Never rotate again on that retry. If this
+    // process rotated exactly this token moments ago, the winning response's cookie may not have
+    // been stored yet when the browser sent the follow-up: allow one more, still without rotating.
+    if (attempt === 1 && getRefreshCoordinator().rotatedRecently(session.refreshToken)) {
+      return seeOther(refreshPath(returnTo, 2));
+    }
+    if (attempt > 0) return seeOther(signInPath(locale, returnTo));
     const { session: next, ownsWrite } = await refreshStoredSession(session, requestId);
     if (unexpired && !(await isAccessTokenAccepted(next.accessToken, requestId))) {
       await endCredential(next);
       throw new SessionEndedError('ACCESS_TOKEN_INVALID');
     }
-    if (!ownsWrite) return seeOther(refreshPath(returnTo, true));
+    if (!ownsWrite) return seeOther(refreshPath(returnTo, 1));
     log.info('session refreshed', { userId: session.userId });
     return seeOther(returnTo);
   } catch (error) {
     if (error instanceof SessionSupersededError) {
-      return seeOther(refreshPath(returnTo, true));
+      return seeOther(refreshPath(returnTo, 1));
     }
     if (error instanceof SessionEndedError) {
       log.warn('session ended', { userId: session.userId, reason: error.reason });
@@ -87,6 +95,7 @@ export async function handleRefreshRequest(request: Request): Promise<Response> 
  */
 export async function handleSessionRequest(request: Request): Promise<Response> {
   const requestId = request.headers.get(REQUEST_ID_HEADER);
+  await clearInactiveCookies();
   try {
     const user = await withSession(
       (session) => getAuthApi().getCurrentUser(session.accessToken, requestId),

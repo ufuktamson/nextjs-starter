@@ -29,7 +29,9 @@ async function registerAccount(page: Page, email: string) {
 async function sessionCookie(context: BrowserContext) {
   const jar = await context.cookies();
   const selector = jar.find((cookie) => cookie.name === COOKIE);
-  return jar.find((cookie) => cookie.name === `${COOKIE}-${selector?.value ?? ''}`);
+  // The selector is `<generation>.<MAC>`; the credential cookie is named after the generation.
+  const generation = selector?.value.split('.')[0] ?? '';
+  return jar.find((cookie) => cookie.name === `${COOKIE}-${generation}`);
 }
 
 /** Force refresh for this test's account without affecting other Playwright workers. */

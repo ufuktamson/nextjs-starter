@@ -31,15 +31,16 @@ export class SessionSupersededError extends Error {
 
 const API = Symbol.for('tamson.auth.api');
 
-/** One API client per base URL and process, shared by every route bundle. */
+/** One API client per configuration and process, shared by every route bundle. */
 export function getAuthApi(): AuthApi {
   const store = globalThis as typeof globalThis & { [API]?: Map<string, AuthApi> };
   store[API] ??= new Map();
-  const { apiUrl } = getAuthConfig();
-  let api = store[API].get(apiUrl);
+  const { apiUrl, forwardClientAddress } = getAuthConfig();
+  const key = `${apiUrl} ${String(forwardClientAddress)}`;
+  let api = store[API].get(key);
   if (!api) {
-    api = createAuthApi(apiUrl);
-    store[API].set(apiUrl, api);
+    api = createAuthApi(apiUrl, { forwardClientAddress });
+    store[API].set(key, api);
   }
   return api;
 }

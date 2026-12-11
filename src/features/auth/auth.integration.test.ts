@@ -103,8 +103,8 @@ describe('sign-in Server Action', () => {
       signIn({ email: DEMO_USER.email, password: DEMO_USER.password, returnTo: '/account' }),
     );
     expect(target).toBe('/account');
-    const selector = request.cookies.get(SESSION_COOKIE);
-    const credential = `${SESSION_COOKIE}-${selector ?? ''}`;
+    const [generation] = (request.cookies.get(SESSION_COOKIE) ?? '').split('.');
+    const credential = `${SESSION_COOKIE}-${generation ?? ''}`;
     const written = request.written.get(credential);
     expect(request.written.get(SESSION_COOKIE)?.options).toMatchObject({
       httpOnly: true,
@@ -390,6 +390,32 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
     expect(stub.state.refreshCalls).toBe(calls);
   });
 
+  it('gives a tab one more follow-up when its cookie lags behind this process’s rotation', async () => {
+    await newUser();
+    await expireAccessTokens();
+    const before = new Map(request.cookies);
+    const url = '/api/auth/refresh?returnTo=%2Faccount';
+    const winner = await isolatedRequest(before, () => handleRefreshRequest(get(url)));
+    expect(location(winner.response)).toBe('/account');
+    const waiter = await isolatedRequest(before, () => handleRefreshRequest(get(url)));
+    expect(location(waiter.response)).toBe(`${url}&retried=1`);
+    const calls = stub.state.refreshCalls;
+
+    // The follow-up left before the browser stored the winner's cookie.
+    const lagging = await isolatedRequest(before, () =>
+      handleRefreshRequest(get(`${url}&retried=1`)),
+    );
+    expect(location(lagging.response)).toBe(`${url}&retried=2`);
+    expect(lagging.written.size).toBe(0);
+    const last = await isolatedRequest(before, () => handleRefreshRequest(get(`${url}&retried=2`)));
+    expect(location(last.response)).toBe('/sign-in?returnTo=%2Faccount');
+    expect(stub.state.refreshCalls).toBe(calls);
+
+    deliver(winner.written);
+    const caughtUp = await handleRefreshRequest(get(`${url}&retried=2`));
+    expect(location(caughtUp)).toBe('/account');
+  });
+
   it('on REUSED (after the grace window) retires the credential; the family is revoked', async () => {
     const user = await newUser();
     const rotated = await stubCall('/v1/auth/sessions/refresh', {
@@ -405,6 +431,48 @@ describe('GET /api/auth/refresh (Server Component redirect target)', () => {
       refreshToken: rotated.body.refreshToken,
     });
     expect(victim.body.code).toBe('REFRESH_TOKEN_INVALID');
+  });
+});
+
+describe('session selector', () => {
+  it('selects a credential only with a selector this server issued', async () => {
+    const user = await newUser();
+    const selector = request.cookies.get(SESSION_COOKIE) ?? '';
+    const [generation = '', mac = ''] = selector.split('.');
+    expect(generation).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const flipped = `${mac.startsWith('A') ? 'B' : 'A'}${mac.slice(1)}`;
+    for (const forged of [
+      generation,
+      `${generation}.${flipped}`,
+      `${generation}.`,
+      `${selector}x`,
+    ]) {
+      request.cookies.set(SESSION_COOKIE, forged);
+      expect(await readSession()).toBeNull();
+    }
+    request.cookies.set(SESSION_COOKIE, selector);
+    expect((await readSession())?.userId).toBe(user.session.userId);
+  });
+
+  it('expires credentials of other generations, but never the selector', async () => {
+    const user = await newUser();
+    const stale = `${SESSION_COOKIE}-${'s'.repeat(22)}`;
+    request.cookies.set(stale, 'inert');
+    request.cookies.set(`${stale}-ended-abc`, '1');
+    request.written.clear();
+    expect((await handleSessionRequest(get('/api/auth/session'))).status).toBe(200);
+    expect(request.written.get(stale)?.options.maxAge).toBe(0);
+    expect(request.written.get(`${stale}-ended-abc`)?.options.maxAge).toBe(0);
+    expect(request.written.has(SESSION_COOKIE)).toBe(false);
+    expect((await readSession())?.userId).toBe(user.session.userId);
+
+    // Signed out (no valid selector): every leftover credential cookie is expired.
+    request.cookies.set(SESSION_COOKIE, 'not-a-selector');
+    request.cookies.set(stale, 'inert');
+    request.written.clear();
+    expect((await handleSessionRequest(get('/api/auth/session'))).status).toBe(401);
+    expect(request.written.get(stale)?.options.maxAge).toBe(0);
+    expect(request.written.has(SESSION_COOKIE)).toBe(false);
   });
 });
 
@@ -426,10 +494,16 @@ describe('browser response ordering', () => {
       deliver(pending.written);
       expect((await readSession())?.userId ?? null).toBe(replacement?.session.userId ?? null);
 
+      request.written.clear();
       const lookup = await handleSessionRequest(get('/api/auth/session'));
       expect(lookup.status).toBe(replacement ? 200 : 401);
       if (replacement)
         expect(await lookup.json()).toMatchObject({ id: replacement.session.userId });
+      // The inert credential the late response left behind is expired; the active one is kept.
+      const [inert] = pending.written.keys();
+      expect(request.written.get(inert ?? '')?.options.maxAge).toBe(0);
+      expect([...request.written.values()].every(({ options }) => options.maxAge === 0)).toBe(true);
+      expect((await readSession())?.userId ?? null).toBe(replacement?.session.userId ?? null);
       const reuse = await stubCall('/v1/auth/sessions/refresh', {
         refreshToken: old.session.refreshToken,
       });

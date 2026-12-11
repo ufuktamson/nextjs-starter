@@ -24,8 +24,10 @@ All API calls use native `fetch` with `cache: 'no-store'`, a timeout and the req
 
 ## Session cookies
 
-- The browser's active generation is selected by `__Host-<cookiePrefix>-session`. Only sign-in,
-  registration and sign-out Server Actions can change this selector.
+- The browser's active generation is selected by `__Host-<cookiePrefix>-session`, whose value is
+  `<generation>.<HMAC>` (HMAC-SHA-256 with a key derived from `SESSION_SECRET`): a selector this
+  server did not issue selects nothing. Only sign-in, registration and sign-out Server Actions can
+  change it ([ADR-0009](../adr/0009-authenticated-selector-and-client-address.md)).
 - A separate `__Host-` cookie named for that generation holds the token pair, user ID and expiry
   times. It uses AES-256-GCM with a fresh random nonce and a key derived with HKDF from
   `SESSION_SECRET`. The cookie name is authenticated data, which binds the credential to its
@@ -33,11 +35,13 @@ All API calls use native `fetch` with `cache: 'no-store'`, a timeout and the req
 - Both use `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` and no `Domain`. Browser JavaScript only
   receives the public user from `/api/auth/session`. On `http://localhost`, Chromium accepts the
   `Secure` cookies for development and Playwright.
-- Only the request that won a rotation can rewrite its generation's credential. Delayed
-  responses for a previous generation can leave an inert cookie until it expires or the next
-  sign-in or sign-out cleans it up. They cannot restore the previous selector.
+- Only the request that won a rotation can rewrite its generation's credential. A response delayed
+  across a sign-in or sign-out can leave an inert credential of an earlier generation. It cannot
+  restore the previous selector. `/api/auth/session` and `/api/auth/refresh` expire such cookies,
+  but only the ones the request itself carried. A new generation written by a concurrent sign-in is
+  never touched.
 - `SESSION_SECRET` is required in production. Development defaults to a random per-process key.
-  Changing the key or upgrading from the older single-cookie format requires signing in again.
+  Changing the key or upgrading from an earlier cookie or selector format requires signing in again.
 
 ## Who refreshes
 
@@ -63,6 +67,22 @@ Refresh outcomes follow the shared API contract:
 | `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_REUSED` | A marker retires only the presented generation and refresh token. The page goes to sign-in and the session endpoint returns `401`. A successor credential is unaffected by the marker.                                                              |
 | Network error or 5xx                            | Session kept. The page goes to sign-in with `reason=unavailable`.                                                                                                                                                                                   |
 
+**Concurrent tabs.** One tab's request wins the rotation and writes the cookie. The others answer
+with one follow-up (`retried=1`). That follow-up may leave before the browser stored the winning
+cookie and still carry the old token. If this process rotated exactly that token within the last
+10 seconds, it gets one more follow-up (`retried=2`) instead of going to sign-in. Follow-ups never
+call the API to rotate and never write cookies.
+
+**A lost winning response.** The API rotated the token, but the response carrying the new pair never
+reached the browser (connection dropped). The browser still holds the old credential:
+
+- **Within 10 seconds,** this process answers with the remembered pair but does not write it, and the
+  follow-ups end at sign-in.
+- **Later,** the API answers `REFRESH_TOKEN_SUPERSEDED` inside its grace window, or
+  `REFRESH_TOKEN_REUSED` after it, which revokes the family.
+
+The browser must sign in again. No token is exposed, and the lost pair is never used.
+
 Use one Next.js process with auth enabled. The process shares a refresh per
 token and briefly remembers successful results for waiters. Separate processes have independent
 coordinators. The shared API allows one winner, returns `SUPERSEDED` within its grace window, and
@@ -86,10 +106,17 @@ protocol-relative, backslash and API targets, including after path normalization
 
 ## Configuration
 
-| Variable         | Default (development and tests) | Production                                        |
-| ---------------- | ------------------------------- | ------------------------------------------------- |
-| `AUTH_API_URL`   | `http://127.0.0.1:4010`         | Required, absolute URL                            |
-| `SESSION_SECRET` | Random per process              | Required, 32+ bytes, canonical unpadded base64url |
+| Variable                      | Default (development and tests) | Production                                             |
+| ----------------------------- | ------------------------------- | ------------------------------------------------------ |
+| `AUTH_API_URL`                | `http://127.0.0.1:4010`         | Required, absolute URL                                 |
+| `SESSION_SECRET`              | Random per process              | Required, 32+ bytes, canonical unpadded base64url      |
+| `AUTH_FORWARD_CLIENT_ADDRESS` | `false`                         | `true` only behind a proxy that sets `X-Forwarded-For` |
+
+The auth API limits sign-in and registration per client. Without forwarding, every visitor reaches the
+API from this server's address and shares one limit. Behind a reverse proxy that sets
+`X-Forwarded-For`, set `AUTH_FORWARD_CLIENT_ADDRESS=true` and configure the API to trust only this
+server's address (NestJS starter: `TRUST_PROXY`). Never enable it when clients can reach this server
+directly: they could then choose the address the API sees.
 
 ## Local stub
 
@@ -99,6 +126,15 @@ contract, including rotation, reuse detection with a grace window and rate limit
 `AUTH_STUB_CONTROL=true` it also offers `POST /__stub/access-tokens/expire`, which Playwright uses
 to expire access tokens for a single test account. It is never bundled and never for production
 ([ADR-0004](../adr/0004-local-auth-stub-server.md)).
+
+## Against a real API
+
+`npm run test:e2e:live` runs `e2e-live/` against the API at `LIVE_API_URL` instead of the stub: run
+`npm run build` first. It covers registration with server-side password errors in both locales,
+sign-out, account switching, refresh after real access-token expiry across tabs, per-client rate
+limits and an API outage. The outage test needs `LIVE_API_STOP_COMMAND` and
+`LIVE_API_START_COMMAND`. engineering-standards' `scripts/integration/auth-integration.mjs` runs it
+together with the React Native live test against the NestJS starter.
 
 ## Contract types
 

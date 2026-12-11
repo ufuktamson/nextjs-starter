@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { object, string } from 'yup';
+import { boolean, object, string } from 'yup';
 
 import { isHttpUrl, lazyConfig, parseEnv } from '@/core/config/parse-env';
 
@@ -22,6 +22,7 @@ const authEnvSchema = object({
       then: (schema) => schema.required('AUTH_API_URL is required in production'),
       otherwise: (schema) => schema.default('http://127.0.0.1:4010'),
     }),
+  AUTH_FORWARD_CLIENT_ADDRESS: boolean().default(false),
   SESSION_SECRET: string()
     .test(
       'secret-length',
@@ -49,6 +50,11 @@ export interface AuthConfig {
   sessionSecret: Buffer;
   /** True when no SESSION_SECRET was configured (development and test only). */
   ephemeralSecret: boolean;
+  /**
+   * Forward the incoming X-Forwarded-For to the API, so that its per-client rate limits see the
+   * visitor instead of this server. Only behind a reverse proxy that sets the header.
+   */
+  forwardClientAddress: boolean;
 }
 
 export function readAuthConfig(source: Record<string, string | undefined>): AuthConfig {
@@ -61,6 +67,7 @@ export function readAuthConfig(source: Record<string, string | undefined>): Auth
       ? Buffer.from(env.SESSION_SECRET, 'base64url')
       : processSecret(),
     ephemeralSecret: env.SESSION_SECRET === undefined,
+    forwardClientAddress: env.AUTH_FORWARD_CLIENT_ADDRESS,
   };
 }
 
@@ -68,6 +75,7 @@ export const getAuthConfig = lazyConfig(() =>
   readAuthConfig({
     NODE_ENV: process.env.NODE_ENV,
     AUTH_API_URL: process.env.AUTH_API_URL,
+    AUTH_FORWARD_CLIENT_ADDRESS: process.env.AUTH_FORWARD_CLIENT_ADDRESS,
     SESSION_SECRET: process.env.SESSION_SECRET,
   }),
 );
