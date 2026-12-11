@@ -94,10 +94,10 @@ See [docs/modules/auth.md](docs/modules/auth.md).
 <!-- @module auth:end -->
 
 The home page groups working examples by purpose. Its layout and copy live in
-\`src/features/home\`, and optional sections are wired in \`src/app/features.ts\`.
+`src/features/home`, and optional sections are wired in `src/app/features.ts`.
 Replace the demo content there as you build. To add a language, register it in
-\`src/core/i18n/locales.ts\` and add matching message catalogs in \`messages/\` and each feature.
-Before deploying, set the public HTTPS origin in \`SITE_URL\` as described in
+`src/core/i18n/locales.ts` and add matching message catalogs in `messages/` and each feature.
+Before deploying, set the public HTTPS origin in `SITE_URL` as described in
 [deployment](docs/deployment.md).
 
 ## Scripts
