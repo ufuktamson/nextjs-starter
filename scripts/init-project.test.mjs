@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -428,6 +428,37 @@ describe('workspace safety before apply', () => {
   });
 });
 
+/**
+ * Source files that stay in a generated project. Walks the file system because these tests also
+ * run inside the initializer's staging copy, which is not a Git repository.
+ */
+function sourceFiles(root, setupOnly) {
+  const skipped = new Set([
+    'node_modules',
+    '.git',
+    '.next',
+    'coverage',
+    'playwright-report',
+    'test-results',
+  ]);
+  const files = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
+      const file = directory ? `${directory}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (!skipped.has(entry.name)) walk(file);
+      } else if (
+        /\.(?:[cm]?[jt]sx?)$/.test(file) &&
+        !setupOnly.some((setup) => file === setup || file.startsWith(`${setup}/`))
+      ) {
+        files.push(file);
+      }
+    }
+  };
+  walk('');
+  return files;
+}
+
 describe('repository locale markers', () => {
   // Found by create-tamson-app: the full profile without Turkish failed in staging because a
   // file kept by its module still imported a deleted Turkish catalog.
@@ -435,10 +466,7 @@ describe('repository locale markers', () => {
     const root = path.resolve(import.meta.dirname, '..');
     const manifest = JSON.parse(readFileSync(path.join(root, 'starter.modules.json'), 'utf8'));
     const setupOnly = manifest.setupOnly.paths;
-    const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-      .split('\0')
-      .filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file))
-      .filter((file) => !setupOnly.some((entry) => file === entry || file.startsWith(`${entry}/`)));
+    const files = sourceFiles(root, setupOnly);
     const leftovers = files.filter((file) => {
       const text = readFileSync(path.join(root, file), 'utf8');
       const kept = applyMarkers(text, 'locale', { removed: ['tr'], kept: ['en'] });
@@ -457,10 +485,7 @@ describe('repository identity references', () => {
     const identity = JSON.parse(readFileSync(path.join(root, 'site.identity.json'), 'utf8'));
     const names = [`${identity.cookiePrefix}-session`, `${identity.cookiePrefix}-tips`];
     const setupOnly = manifest.setupOnly.paths;
-    const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-      .split('\0')
-      .filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file))
-      .filter((file) => !setupOnly.some((entry) => file === entry || file.startsWith(`${entry}/`)));
+    const files = sourceFiles(root, setupOnly);
     const hardCoded = files.filter((file) => {
       const text = readFileSync(path.join(root, file), 'utf8');
       return names.some((name) => text.includes(name));
