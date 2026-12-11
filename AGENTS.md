@@ -21,6 +21,7 @@ Primary contract for AI agents and humans in this repository. `CLAUDE.md` import
 | `npm run test:e2e`            | Playwright journeys and axe checks against the production build                   | `npm run build` first; Chromium or Chrome |
 | `docker compose up --build`   | Production image on http://localhost:3000                                         | Docker                                    |
 | `npm run auth:stub`           | Local auth API on port 4010 <!-- @module auth -->                                 | Nothing else                              |
+| `npm run test:e2e:live`       | Auth journeys against a real API <!-- @module auth -->                            | `npm run build`, `LIVE_API_URL`           |
 
 <!-- @setup:start -->
 

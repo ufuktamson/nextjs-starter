@@ -146,3 +146,25 @@ The existing-account sign-in path retains its original validation. Targeted chec
 on Node 26.15.0: ESLint, TypeScript, 84 Vitest auth tests and 18 Node stub tests.
 The auth suite exercised the registration boundary, short existing-account sign-in input
 and localized server password-policy errors.
+
+## Phase 4 integration and quality (2026-12-11)
+
+Node 26.15.0, Chrome, macOS arm64.
+
+- **Against the real NestJS API** (engineering-standards `scripts/integration/auth-integration.mjs`):
+  `npm run test:e2e:live` passed 6 of 6 journeys, then the journey with the mobile-registered account
+  passed 1 of 1. The first run found that every visitor shared the API's per-client rate limits
+  (the sixth web registration within a minute was refused). The rerun after the fix passed.
+- **Fixes, each with a test that failed first:**
+  - Opt-in `AUTH_FORWARD_CLIENT_ADDRESS` forwards `X-Forwarded-For` to the auth API.
+  - The selector is authenticated with an HMAC.
+  - Inactive credential cookies are expired by the session and refresh handlers.
+  - A lagging tab gets one more refresh follow-up.
+  - Initialization re-verifies HEAD and a clean tree before applying.
+  - ADR-0003's status now reads superseded. See [ADR-0009](adr/0009-authenticated-selector-and-client-address.md).
+- **Gates:**
+  - `npm run validate`: Vitest 204 of 204 (statements 95.39%, branches 90%), Node script tests 60
+    of 60, Knip clean.
+  - `npm run build`, then `npm run test:e2e`: 58 of 58.
+  - actionlint 1.7.12: no findings.
+- **Not run:** hosted GitHub Actions. G-NX1 remains open.

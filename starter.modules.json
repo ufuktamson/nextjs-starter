@@ -51,11 +51,14 @@
         "docs/adr/0003-encrypted-cookie-session-with-refresh-route.md",
         "docs/adr/0004-local-auth-stub-server.md",
         "docs/adr/0005-hand-written-contract-types-with-a-contract-test.md",
-        "docs/adr/0008-auth-session-generations.md"
+        "docs/adr/0008-auth-session-generations.md",
+        "e2e-live",
+        "playwright.live.config.ts",
+        "docs/adr/0009-authenticated-selector-and-client-address.md"
       ],
       "packages": [],
-      "scripts": ["auth:stub"],
-      "env": ["AUTH_API_URL", "SESSION_SECRET"],
+      "scripts": ["auth:stub", "test:e2e:live"],
+      "env": ["AUTH_API_URL", "SESSION_SECRET", "AUTH_FORWARD_CLIENT_ADDRESS"],
       "residue": [
         "features/auth",
         "AUTH_API_URL",
@@ -63,7 +66,8 @@
         "auth-stub",
         "auth:stub",
         "AccountBoundary",
-        "api/auth"
+        "api/auth",
+        "AUTH_FORWARD_CLIENT_ADDRESS"
       ]
     },
     "query": {
