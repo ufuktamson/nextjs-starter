@@ -16,6 +16,7 @@ import {
   setPackageMetadata,
   setReadmeTitle,
   verifyStagedIdentity,
+  verifyWorkspaceSafety,
 } from './init-project.mjs';
 
 // Built from parts so that this file does not itself contain markers.
@@ -378,5 +379,51 @@ describe('main refuses unsafe or invalid runs before writing anything', () => {
     const { code } = await runMain(root, ['--config', 'init.json', '--dry-run']);
     assert.equal(code, 0);
     assert.equal(git(root, 'status', '--porcelain'), '');
+  });
+});
+
+describe('workspace safety before apply', () => {
+  it('preserves intervening edits and rejects a different clean HEAD', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'tamson-init-safety-'));
+    const git = (...args) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const commit = (message) =>
+      git(
+        '-c',
+        'user.name=Init Test',
+        '-c',
+        'user.email=init@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-qm',
+        message,
+      );
+    const file = path.join(root, 'example.txt');
+    try {
+      git('init', '-q');
+      writeFileSync(file, 'original');
+      git('add', 'example.txt');
+      commit('initial');
+      const head = verifyWorkspaceSafety(root);
+      assert.equal(verifyWorkspaceSafety(root, head), head);
+
+      writeFileSync(file, 'intervening edit');
+      assert.throws(() => verifyWorkspaceSafety(root, head), /working tree must be clean/);
+      assert.equal(readFileSync(file, 'utf8'), 'intervening edit');
+
+      git('add', 'example.txt');
+      commit('do not replace');
+      assert.throws(() => verifyWorkspaceSafety(root, head), /HEAD changed/);
+      assert.equal(readFileSync(file, 'utf8'), 'intervening edit');
+
+      writeFileSync(path.join(root, 'fresh.txt'), 'untracked');
+      assert.throws(
+        () => verifyWorkspaceSafety(root, git('rev-parse', 'HEAD').trim()),
+        /fresh.txt/,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
