@@ -92,6 +92,25 @@ test('registers, signs out and protects the account again', async ({ page }) => 
   await expect(page).toHaveURL('/sign-in?returnTo=%2Faccount');
 });
 
+test('keeps the document theme through account changes and navigation', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('radio', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  const email = uniqueEmail('theme-account');
+  await page.getByRole('link', { name: t.nav.signIn }).click();
+  await page.getByRole('link', { name: t.signIn.registerLink }).click();
+  await page.getByLabel(t.register.displayName).fill('Theme User');
+  await page.getByLabel(t.register.email).fill(email);
+  await page.getByLabel(t.register.password).fill('correct-horse-battery');
+  await page.getByRole('button', { name: t.register.submit }).click();
+  const nav = page.getByRole('navigation', { name: layout.Layout.primaryNavigation });
+  await nav.getByRole('link', { name: t.nav.account }).click();
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await page.getByRole('button', { name: t.account.signOut }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+});
+
 test('rejects a second registration with the same email', async ({ page }) => {
   const email = uniqueEmail('taken');
   await registerAccount(page, email);

@@ -17,6 +17,9 @@ const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   typedRoutes: false,
+  // The starter owns its engineering instructions.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   headers() {
     return Promise.resolve([{ source: '/:path*', headers: securityHeaders }]);
   },

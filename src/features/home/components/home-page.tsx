@@ -26,10 +26,13 @@ export async function HomePage({ children }: { children?: ReactNode }) {
 
   return (
     <div className="flex flex-col gap-10">
-      <section className="flex flex-col gap-4" aria-labelledby="home-title">
+      <section
+        className="flex flex-col gap-4 rounded-2xl border border-l-4 border-l-primary bg-card p-6 sm:p-10"
+        aria-labelledby="home-title"
+      >
         <h1
           id="home-title"
-          className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+          className="max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl"
         >
           {t('title')}
         </h1>

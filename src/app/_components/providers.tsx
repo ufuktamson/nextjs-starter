@@ -22,11 +22,15 @@ function useDocumentNonce(requestNonce: string | undefined): string | undefined 
   return nonce;
 }
 
-/** Client-side providers. Optional modules add theirs on tagged lines. */
-export function Providers({ nonce, children }: { nonce: string | undefined; children: ReactNode }) {
+/** Keep the nonce-bearing theme bootstrap outside the account-keyed client subtree. */
+export function DocumentTheme({
+  nonce,
+  children,
+}: {
+  nonce: string | undefined;
+  children: ReactNode;
+}) {
   const documentNonce = useDocumentNonce(nonce);
-  const wrappers: Wrapper[] = [];
-  wrappers.push((node) => <QueryProvider>{node}</QueryProvider>); // @module query
   return (
     <ThemeProvider
       attribute="class"
@@ -35,7 +39,14 @@ export function Providers({ nonce, children }: { nonce: string | undefined; chil
       disableTransitionOnChange
       nonce={documentNonce}
     >
-      {wrappers.reduce<ReactNode>((node, wrap) => wrap(node), children)}
+      {children}
     </ThemeProvider>
   );
+}
+
+/** App providers below the account boundary so their state resets with the account. */
+export function Providers({ children }: { children: ReactNode }) {
+  const wrappers: Wrapper[] = [];
+  wrappers.push((node) => <QueryProvider>{node}</QueryProvider>); // @module query
+  return wrappers.reduce<ReactNode>((node, wrap) => wrap(node), children);
 }

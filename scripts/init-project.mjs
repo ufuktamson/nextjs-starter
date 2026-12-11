@@ -9,6 +9,16 @@
 // The script never commits, pushes, contacts hosted services, writes credentials, or runs
 // git reset, git clean or git checkout. Setup-only: it removes itself at the end.
 import {
+  featureChoices,
+  finishSetup,
+  languageName,
+  nested,
+  progress,
+  projectSummary,
+  verbose,
+  welcome,
+} from './lib/onboarding.mjs';
+import {
   chmodSync,
   copyFileSync,
   existsSync,
@@ -331,42 +341,37 @@ const firstProblem = (problems) => problems[0];
 
 /** Asks for the profile, then (for Custom) each optional module. */
 async function promptModules(prompter, manifest) {
-  const names = Object.keys(manifest.modules);
-  const titles = (list) => list.map((name) => manifest.modules[name].title).join(', ');
   const recommended = profileModules(manifest, 'recommended');
-  const others = names.filter((name) => !recommended.includes(name));
   const profile = await prompter.select('Which features do you want?', [
     {
       value: 'recommended',
       label: 'Recommended',
-      description: `${titles(recommended)}. A good start for most web apps.`,
+      description:
+        'Start with a practical set of features for most projects. Review your choices before creating it.',
     },
     {
       value: 'full',
       label: 'Full',
-      description: `Everything, adding ${titles(others) || 'nothing else'}.`,
+      description:
+        'Try every optional feature, including the ones you can leave out of a smaller project.',
     },
     {
       value: 'minimal',
       label: 'Minimal',
       description: 'No optional features: pages, themes, languages, security headers only.',
     },
-    { value: 'custom', label: 'Custom', description: 'Choose each feature yourself.' },
+    {
+      value: 'custom',
+      label: 'Custom',
+      description: 'Read what each feature does and pick only what you need.',
+    },
   ]);
   if (profile !== 'custom') return profileModules(manifest, profile);
-  return prompter.multiSelect(
-    'Choose the features to keep',
-    names.map((name) => ({
-      value: name,
-      label: manifest.modules[name].title,
-      description: manifest.modules[name].description,
-    })),
-    {
-      initial: recommended,
-      toggle: (kept, name, on) => toggleModule(manifest, kept, name, on),
-      validate: (kept) => moduleSelectionProblems(manifest, kept)[0],
-    },
-  );
+  return prompter.multiSelect('Choose the features to keep', featureChoices(manifest), {
+    initial: recommended,
+    toggle: (kept, name, on) => toggleModule(manifest, kept, name, on),
+    validate: (kept) => moduleSelectionProblems(manifest, kept)[0],
+  });
 }
 
 async function promptInputs(manifest, previousIdentity, prompter) {
@@ -383,28 +388,25 @@ async function promptInputs(manifest, previousIdentity, prompter) {
     hint: 'Used in README.md and package.json.',
     validate: (value) => (value ? undefined : 'A description is required'),
   });
-  const copyrightHolder = await prompter.text('Copyright holder', {
+  const copyrightHolder = await prompter.text('Who owns this code?', {
     hint:
-      "Who owns this code: your full name, or your company's legal name. It goes into the MIT " +
-      'LICENSE as "Copyright (c) <year> <holder>". Ask your employer or client if unsure.',
+      'Enter the person or organization that owns this code, for example Maya Chen or Acme Ltd. ' +
+      'This name goes in the MIT license. Check with your employer or client if you are unsure.',
     validate: (value) => (value ? undefined : 'Enter the owner as it should appear in LICENSE'),
   });
-  const siteUrl = await prompter.text('Public web address', {
-    initial: previousIdentity.siteUrl,
-    hint:
-      'Where people will open the site in production, e.g. https://portal.acme.com (no path). ' +
-      `Not known yet? Keep ${previousIdentity.siteUrl}: development always uses ` +
-      'http://localhost:3000, and production refuses to start until SITE_URL is set.',
-    validate: (value) => firstProblem(validateSiteUrl(value)),
-  });
+  let siteUrl = previousIdentity.siteUrl;
   const modules = await promptModules(prompter, manifest);
   const locales = await prompter.select('Languages', [
     {
       value: ['en', 'tr'],
-      label: 'English and Turkish',
-      description: 'Shows how a second language works (Turkish under /tr); add your own later.',
+      label: 'English + Turkish example',
+      description: 'English is the default. Turkish under /tr shows how to add another language.',
     },
-    { value: ['en'], label: 'English only', description: 'The Turkish example is removed.' },
+    {
+      value: ['en'],
+      label: 'English only',
+      description: 'Keep just English. You can add translations later.',
+    },
   ]);
   let localApiUrl;
   if (modules.includes('auth')) {
@@ -432,18 +434,19 @@ async function promptInputs(manifest, previousIdentity, prompter) {
   let { packageName, cookiePrefix } = deriveInputs({ displayName });
   packageName ??= '';
   cookiePrefix ??= '';
-  prompter.note(
-    `Technical settings: npm package "${packageName || '(enter one)'}", cookie and storage ` +
-      `prefix "${cookiePrefix || '(enter one)'}".`,
-  );
   const ready = packageName !== '' && validatePackageName(packageName).length === 0;
   const review = !ready
     ? true
-    : await prompter.select('Technical settings', [
-        { value: false, label: 'Use these suggestions', description: 'Recommended.' },
-        { value: true, label: 'Review and change them' },
+    : await prompter.select('Advanced settings', [
+        { value: false, label: 'Use development defaults', description: 'Recommended.' },
+        { value: true, label: 'Edit advanced settings' },
       ]);
   if (review) {
+    siteUrl = await prompter.text('Production web address', {
+      initial: siteUrl,
+      hint: 'Enter the HTTPS origin you will deploy to, or keep the placeholder for local development.',
+      validate: (value) => firstProblem(validateSiteUrl(value)),
+    });
     packageName = await prompter.text('npm package name', {
       initial: packageName,
       hint: 'Lowercase words joined by hyphens.',
@@ -480,8 +483,17 @@ class StepError extends Error {
   }
 }
 
-const log = (message) => console.log(`[init] ${message}`);
-const step = (number, title) => console.log(`\n[init] Step ${number}/8: ${title}`);
+const log = (message) => {
+  if (verbose() || /^(Warning|Cancelled|Dry run|Delete|Staging kept)/.test(message)) {
+    console.log('[init] ' + message);
+  }
+};
+const step = (number, title) => {
+  if (verbose()) console.log('[init] Step ' + number + '/8: ' + title);
+  else if (number === 3) progress(1, 3, 'Prepare project files');
+  else if (number === 4) progress(2, 3, 'Install dependencies and verify the project');
+  else if (number === 7) progress(3, 3, 'Save the verified project');
+};
 
 function satisfiesEngine(version) {
   const [major, minor] = version.split('.').map(Number);
@@ -862,20 +874,21 @@ export function nextSteps(kept, env) {
       );
     }
   }
-  lines.push(
-    '  npm run dev                 # http://localhost:3000 (checks the port first)',
-    '',
-    'Commit the changes ("git status" lists them); create-tamson-app commits them for you.',
-  );
+  lines.push('  npm run dev                 # http://localhost:3000 (checks the port first)', '');
   return lines.join('\n');
 }
 
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd() } = {}) {
-  const args = parseArgs(argv);
+  const args = parseArgs(argv.filter((arg) => arg !== '--verbose' && arg !== '--plain'));
+  if (argv.includes('--plain')) process.env.TAMSON_PLAIN = '1';
+  if (argv.includes('--verbose')) process.env.TAMSON_VERBOSE = '1';
   if (args.help) {
-    console.log('Usage: npm run init [-- --config <file>] [--yes] [--dry-run] [--keep-staging]');
+    console.log(
+      'Usage: npm run init [-- --config <file>] [--yes] [--dry-run] [--verbose] [--plain] [--keep-staging]',
+    );
     return 0;
   }
+  welcome();
   const root = run('git', ['rev-parse', '--show-toplevel'], { cwd });
   const manifest = readJson(path.join(root, MANIFEST));
   const previousIdentity = readJson(path.join(root, IDENTITY));
@@ -891,21 +904,23 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd() }
     log('Cancelled; nothing was changed.');
     return 1;
   }
-  const started = Date.now();
 
   let staging;
   let applied = false;
   try {
     const plan = stepValidate(inputs, manifest);
-    const titles = (names) =>
-      names.map((name) => manifest.modules[name].title).join(', ') || 'none';
-    console.log(`
-[init] Plan
-  Site         ${inputs.displayName} at ${inputs.siteUrl} (npm ${inputs.packageName}, cookies ${inputs.cookiePrefix}-*)
-  Features     ${titles(plan.kept)} (${plan.profile} profile)
-  Left out     ${titles(plan.removed)}
-  Languages    ${plan.keptLocales.join(', ')}${plan.removedLocales.length > 0 ? ` (removing ${plan.removedLocales.join(', ')})` : ''}
-  Modules      keep [${plan.kept.join(', ')}]; remove [${plan.removed.join(', ')}]`);
+    if (!nested() || verbose())
+      console.log(
+        projectSummary({
+          ...inputs,
+          profile: plan.profile,
+          features: plan.kept.map((name) => manifest.modules[name].title),
+          extras: [
+            'Languages: ' + plan.keptLocales.map(languageName).join(', '),
+            'Development: Next.js web app',
+          ],
+        }),
+      );
     step(2, 'Verify workspace safety');
     const head = verifyWorkspaceSafety(root);
     if (args.dryRun) {
@@ -958,10 +973,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd() }
     });
     if (leftovers.length > 0) log(`Delete these setup-only files by hand: ${leftovers.join(', ')}`);
     const env = prepareLocalEnv(root, inputs.localApiUrl);
-    const seconds = Math.round((Date.now() - started) / 1000);
-    console.log(`
-[init] Done in ${seconds} s: ${inputs.displayName} (${plan.profile} profile).
-${nextSteps(plan.kept, env)}`);
+    finishSetup(inputs.displayName, plan.profile, nextSteps(plan.kept, env));
     return 0;
   } catch (error) {
     const number = error instanceof StepError ? error.step : '?';

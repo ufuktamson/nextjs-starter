@@ -24,7 +24,8 @@
       "submit": "Create account",
       "submitting": "Creating account…",
       "haveAccount": "Already registered?",
-      "signInLink": "Sign in"
+      "signInLink": "Sign in",
+      "intro": "Create one account and use it to sign in on your devices."
     },
     "account": {
       "title": "Your account",

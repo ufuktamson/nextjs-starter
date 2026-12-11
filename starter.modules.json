@@ -35,9 +35,9 @@
   },
   "modules": {
     "auth": {
-      "title": "Sign-in",
+      "title": "Account sign-in",
       "recommended": true,
-      "description": "Sign-up, sign-in and sign-out against your API, with an encrypted session cookie. Works with the Tamson NestJS API or a local stub.",
+      "description": "Let people register and return to their account. Next.js Server Actions call your API, and an encrypted browser cookie keeps the session. Use the NestJS starter or the local demo API.",
       "dependsOn": [],
       "paths": [
         "src/features/auth",
@@ -74,9 +74,9 @@
       ]
     },
     "query": {
-      "title": "Live data",
+      "title": "API data fetching and caching",
       "recommended": true,
-      "description": "TanStack Query for data that refreshes in the browser; includes a live service-status widget.",
+      "description": "Load and refresh API data in the browser without repeating requests. TanStack Query caches results. Try the service-status example.",
       "dependsOn": [],
       "paths": [
         "src/core/query",
@@ -90,9 +90,9 @@
       "residue": ["@tanstack/react-query", "core/query", "features/status", "ServiceStatus"]
     },
     "state": {
-      "title": "Shared client state",
+      "title": "Shared browser state",
       "recommended": true,
-      "description": "Zustand for state shared between pages, such as dismissible tips saved in the browser.",
+      "description": "Keep interface choices across screens. Zustand shares state, and browser storage remembers which demo tips you dismissed.",
       "dependsOn": [],
       "paths": ["src/features/tips", "e2e/state.spec.ts", "docs/modules/state.md"],
       "packages": ["zustand"],
@@ -103,7 +103,7 @@
     "uploads": {
       "title": "File uploads",
       "recommended": false,
-      "description": "File upload with a progress bar to a Route Handler that checks origin, size and type.",
+      "description": "Let users see progress on large uploads. Axios reports progress; a Next.js Route Handler checks the origin, byte limit and file type.",
       "dependsOn": [],
       "paths": [
         "src/features/uploads",
@@ -119,9 +119,9 @@
       "residue": ["axios", "features/uploads", "api/uploads", "uploadsNavItem"]
     },
     "telemetry": {
-      "title": "Tracing",
+      "title": "Request tracing",
       "recommended": true,
-      "description": "OpenTelemetry traces for finding slow requests; off until you set an endpoint, so it costs nothing.",
+      "description": "Find where a request spends time. OpenTelemetry exports traces after you configure a collector; it is off by default.",
       "dependsOn": [],
       "paths": ["src/core/telemetry", "docs/modules/telemetry.md"],
       "packages": [

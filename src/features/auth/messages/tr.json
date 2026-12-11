@@ -24,7 +24,8 @@
       "submit": "Hesap oluştur",
       "submitting": "Hesap oluşturuluyor…",
       "haveAccount": "Zaten kayıtlı mısınız?",
-      "signInLink": "Giriş yapın"
+      "signInLink": "Giriş yapın",
+      "intro": "Bir hesap oluşturun ve cihazlarınızda oturum açmak için kullanın."
     },
     "account": {
       "title": "Hesabınız",

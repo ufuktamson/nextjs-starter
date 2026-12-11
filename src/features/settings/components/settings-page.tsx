@@ -2,7 +2,7 @@ import { Check } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
-import { Link, localeNames, locales } from '@/core/i18n';
+import { getPathname, localeNames, locales } from '@/core/i18n';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/core/ui/card';
 import { cn } from '@/core/ui/cn';
 
@@ -29,11 +29,12 @@ export async function SettingsPage({ children }: { children?: ReactNode }) {
           <ul aria-labelledby="language-heading" className="flex flex-wrap gap-2">
             {locales.map((locale) => {
               const active = locale === current;
+              // A new document gives the theme bootstrap its own CSP nonce.
+              // The explicit prefix also lets next-intl update the locale cookie.
               return (
                 <li key={locale}>
-                  <Link
-                    href="/settings"
-                    locale={locale}
+                  <a
+                    href={getPathname({ href: '/settings', locale, forcePrefix: true })}
                     lang={locale}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
@@ -45,7 +46,7 @@ export async function SettingsPage({ children }: { children?: ReactNode }) {
                     {active ? <Check aria-hidden className="size-4" /> : null}
                     {localeNames[locale]}
                     {active ? <span className="sr-only">({t('current')})</span> : null}
-                  </Link>
+                  </a>
                 </li>
               );
             })}

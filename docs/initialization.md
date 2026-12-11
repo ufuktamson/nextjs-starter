@@ -1,5 +1,10 @@
 # Initialization
 
+Use `npm run init -- --plain` for numbered menus and unstyled output. Add
+`--verbose` for diagnostics. The review shows the code owner, profile and included features.
+The normal path uses development identities. Production addresses and identifiers are
+set through Advanced settings or the existing explicit config fields.
+
 How `npm run init` turns this starter into a project. Template-only: initialization removes this
 page. The lifecycle is engineering-standards' project initialization (stage, verify, apply).
 

@@ -59,14 +59,17 @@ test.describe('Turkish', () => {
 
   test('switches language in Settings and keeps it in the address', async ({ page }) => {
     await page.goto('/settings');
+    await page.getByRole('radio', { name: settings.Settings.themeDark }).click();
     await page.getByRole('link', { name: 'Türkçe' }).click();
     await expect(page).toHaveURL('/tr/settings');
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(settingsTr.Settings.title);
     await page
       .getByRole('navigation', { name: layoutTr.Layout.primaryNavigation })
       .getByRole('link', { name: layoutTr.Layout.home })
       .click();
     await expect(page).toHaveURL('/tr');
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   });
 
   test.describe('with a Turkish browser', () => {

@@ -119,7 +119,7 @@ export function AuthForm<T extends Values>({
         );
       })}
       <div>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button className="w-full" type="submit" disabled={isSubmitting}>
           {isSubmitting ? submittingLabel : submitLabel}
         </Button>
       </div>

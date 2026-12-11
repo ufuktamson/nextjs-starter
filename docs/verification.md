@@ -182,3 +182,11 @@ Node 26.15.0, Chrome, macOS arm64.
 - The forwarding and stub-backed auth suites passed 40 tests. Compose rendered the Next.js
   port on `127.0.0.1` only. Production forwarding stays off by default and requires the
   [trusted-edge deployment boundary](deployment.md#forwarding-the-visitor-address-to-the-auth-api).
+
+## Final acceptance polish
+
+The Next.js theme bootstrap stays outside the account-keyed state boundary. Account changes
+still remount account-scoped providers. Changing language loads a fresh document with its
+own nonce. The development and production browser checks exercised registration, navigation,
+logout, theme persistence and locale selection with console-error assertions enabled.
+Development startup left the tracked AGENTS.md and CLAUDE.md unchanged.

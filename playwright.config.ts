@@ -35,7 +35,8 @@ export default defineConfig({
     },
     // @module auth:end
     {
-      command: 'node .next/standalone/server.js',
+      command:
+        process.env.PLAYWRIGHT_DEV === '1' ? 'npm run dev' : 'node .next/standalone/server.js',
       url: `${baseURL}/api/health`,
       reuseExistingServer: false,
       env: {

@@ -12,7 +12,7 @@ import { site } from '@/core/config/site';
 import { routing } from '@/core/i18n';
 import { AccountBoundary, AuthNav } from '@/features/auth'; // @module auth
 
-import { Providers } from '../_components/providers';
+import { DocumentTheme, Providers } from '../_components/providers';
 import { SiteFooter } from '../_components/site-footer';
 import { SiteHeader } from '../_components/site-header';
 
@@ -48,7 +48,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   headerActions.push(<AuthNav key="auth" />); // @module auth
 
   let shell = (
-    <Providers nonce={nonce}>
+    <Providers>
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-background px-4 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -73,7 +73,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body>{shell}</body>
+      <body>
+        <DocumentTheme nonce={nonce}>{shell}</DocumentTheme>
+      </body>
     </html>
   );
 }

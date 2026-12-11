@@ -17,16 +17,39 @@ export class PromptCancelled extends Error {
   }
 }
 
-export function createPrompter({ input = process.stdin, output = process.stdout } = {}) {
-  const tty = Boolean(input.isTTY && output.isTTY && typeof input.setRawMode === 'function');
-  const style = (format, text) => styleText(format, text, { stream: output });
+export function createPrompter({
+  input = process.stdin,
+  output = process.stdout,
+  plain = process.env.TAMSON_PLAIN === '1' || process.env.TERM === 'dumb',
+} = {}) {
+  const tty = Boolean(
+    !plain &&
+    input.isTTY &&
+    output.isTTY &&
+    (output.columns ?? 80) >= 42 &&
+    (output.rows ?? 24) >= 18 &&
+    typeof input.setRawMode === 'function',
+  );
+  const style = (format, text) => (plain ? text : styleText(format, text, { stream: output }));
   const write = (text) => output.write(text);
   const width = () => Math.max(40, (output.columns ?? 80) - 1);
   const fit = (text) => (text.length > width() ? `${text.slice(0, width() - 1)}…` : text);
+  const wrap = (text) => {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (line && line.length + word.length + 1 > width()) {
+        lines.push(fit(line));
+        line = '';
+      }
+      line += (line ? ' ' : '') + word;
+    }
+    return [...lines, fit(line)];
+  };
   const question = (message) => `${style('cyan', '?')} ${style('bold', message)}`;
   const answered = (message, value) =>
-    write(`${style('green', '✔')} ${message} ${style('cyan', value)}\n`);
-  const problem = (text) => write(`${style('red', '✖')} ${text}\n`);
+    write(`${style('green', plain ? 'Selected:' : '✔')} ${message} ${style('cyan', value)}\n`);
+  const problem = (text) => write(`${style('red', plain ? 'Check:' : '✖')} ${text}\n`);
 
   // Without a terminal, one reader serves the whole session so that no buffered answer is lost.
   let reader;
@@ -93,15 +116,11 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
 
   /** One choice from a list of `{ value, label, description }`. */
   async function select(message, choices, { initial = 0 } = {}) {
-    const labelWidth = Math.max(...choices.map((choice) => choice.label.length));
     if (!tty) {
       write(`${question(message)}\n`);
       choices.forEach((choice, index) => {
-        const line = choice.description
-          ? `${choice.label.padEnd(labelWidth)}  ${choice.description}`
-          : choice.label;
-        write(`  ${index + 1}) ${line}
-`);
+        write('  ' + (index + 1) + ') ' + choice.label + '\n');
+        if (choice.description) write('     ' + choice.description + '\n');
       });
       for (;;) {
         write(`Choose 1-${choices.length} (${initial + 1}): `);
@@ -114,13 +133,14 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
     let index = initial;
     const chosen = await keyLoop(
       () => [
-        `${question(message)} ${style('dim', '↑/↓ move, Enter choose')}`,
+        ...wrap(message).map(question),
+        ...wrap('Up/down: move  Enter: choose'),
         ...choices.map((choice, position) => {
           const line = fit(`${position === index ? '❯' : ' '} ${choice.label}`);
           return position === index ? style('cyan', line) : line;
         }),
         ...(choices[index].description
-          ? [style('dim', fit(`  ${choices[index].description}`))]
+          ? wrap(choices[index].description).map((line) => style('dim', line))
           : []),
       ],
       (key) => {
@@ -146,7 +166,6 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
     { initial = [], toggle = defaultToggle, validate = () => undefined } = {},
   ) {
     let selected = [...initial];
-    const labelWidth = Math.max(...choices.map((choice) => choice.label.length));
     const ordered = (values) => choices.map((c) => c.value).filter((v) => values.includes(v));
     const labels = (values) =>
       choices
@@ -156,11 +175,8 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
     if (!tty) {
       write(`${question(message)}\n`);
       choices.forEach((choice, index) => {
-        const line = choice.description
-          ? `${choice.label.padEnd(labelWidth)}  ${choice.description}`
-          : choice.label;
-        write(`  ${index + 1}) ${line}
-`);
+        write('  ' + (index + 1) + ') ' + choice.label + '\n');
+        if (choice.description) write('     ' + choice.description + '\n');
       });
       const defaults = selected.map((value) => choices.findIndex((c) => c.value === value) + 1);
       for (;;) {
@@ -176,7 +192,10 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
             problem(`Use numbers from 1 to ${choices.length}`);
             continue;
           }
-          values = numbers.map((n) => choices[n].value);
+          const requested = numbers.map((n) => choices[n].value);
+          values = requested.reduce((all, value) => toggle(all, value, true), []);
+          const added = values.filter((value) => !requested.includes(value));
+          if (added.length) note('Also selected as dependencies: ' + labels(added));
         }
         const issue = validate(ordered(values));
         if (!issue) return ordered(values);
@@ -185,18 +204,21 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
     }
     let index = 0;
     let issue = '';
+    let change = '';
     await keyLoop(
       () => [
-        `${question(message)} ${style('dim', '↑/↓ move, Space select, Enter confirm')}`,
+        ...wrap(message).map(question),
+        ...wrap('Up/down: move  Space: select  Enter: confirm'),
         ...choices.map((choice, position) => {
           const mark = selected.includes(choice.value) ? style('green', '◉') : '◯';
           const line = `${position === index ? '❯' : ' '} ${mark} ${fit(choice.label)}`;
           return position === index ? style('cyan', line) : line;
         }),
         ...(choices[index].description
-          ? [style('dim', fit(`  ${choices[index].description}`))]
+          ? wrap(choices[index].description).map((line) => style('dim', line))
           : []),
-        ...(issue ? [style('red', fit(`✖ ${issue}`))] : []),
+        ...(change ? wrap(change) : []),
+        ...(issue ? wrap(issue).map((line) => style('red', line)) : []),
       ],
       (key) => {
         issue = '';
@@ -204,7 +226,12 @@ export function createPrompter({ input = process.stdin, output = process.stdout 
         else if (key.name === 'down') index = (index + 1) % choices.length;
         else if (key.name === 'space') {
           const value = choices[index].value;
+          const previous = selected;
           selected = toggle(selected, value, !selected.includes(value));
+          const added = selected.filter((item) => item !== value && !previous.includes(item));
+          const removed = previous.filter((item) => item !== value && !selected.includes(item));
+          change = added.length ? 'Also selected: ' + labels(added) : '';
+          if (removed.length) change = 'Also removed: ' + labels(removed);
         } else if (key.name === 'return') {
           issue = validate(ordered(selected)) ?? '';
           if (!issue) return { done: true };

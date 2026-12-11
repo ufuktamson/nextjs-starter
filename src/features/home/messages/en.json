@@ -1,12 +1,12 @@
 {
   "Home": {
-    "title": "Build on a secure, self-hosted Next.js foundation",
-    "intro": "Server-first App Router pages, English and Turkish routing, themes, typed configuration and strict security headers, ready to run on Node.js or Docker.",
-    "examplesHeading": "Examples",
+    "title": "Your web app is ready",
+    "intro": "Start with a responsive Next.js app. Explore a few working examples, then replace this page with your own product.",
+    "examplesHeading": "Try an example",
     "feedbackTitle": "Validated form",
-    "feedbackDescription": "React Hook Form and Yup in the browser, the same schema again in a Server Action.",
+    "feedbackDescription": "Build a form with helpful errors. React Hook Form and Yup validate input in the browser and on the server.",
     "settingsTitle": "Language and theme",
-    "settingsDescription": "Switch between English and Turkish, and between light, dark and system themes.",
+    "settingsDescription": "See how next-intl translates pages and next-themes keeps your appearance preference.",
     "open": "Open"
   }
 }
