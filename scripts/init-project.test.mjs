@@ -213,6 +213,7 @@ describe('profiles and next steps', () => {
     const stub = nextSteps(['auth'], { created: true, apiUrl: 'http://127.0.0.1:4010' });
     assert.match(stub, /npm run auth:stub/);
     assert.doesNotMatch(nextSteps([], { created: true }), /auth:stub|Sign-in/);
+    assert.doesNotMatch(nextSteps([], { created: true }), /secret/);
     assert.match(nextSteps([], { created: false }), /run "npm run setup"/);
   });
 });

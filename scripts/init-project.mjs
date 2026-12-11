@@ -856,9 +856,10 @@ function prepareLocalEnv(root, apiUrl = LOCAL_API_URL) {
 
 /** The commands that take a fresh project to a running app, in order. */
 export function nextSteps(kept, env) {
+  const localSecret = kept.includes('auth') ? ' with a generated session secret' : '';
   const lines = [
     env.created
-      ? 'Created .env.local with a generated local secret (ignored by Git).'
+      ? `Created .env.local${localSecret} (ignored by Git).`
       : `.env.local was not created${env.error ? ` (${env.error})` : ''}: run "npm run setup".`,
     '',
     'Next steps',
