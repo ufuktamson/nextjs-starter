@@ -74,7 +74,7 @@
       ]
     },
     "query": {
-      "title": "API data fetching and caching",
+      "title": "API data fetching and caching (TanStack Query)",
       "recommended": true,
       "description": "Load and refresh API data in the browser without repeating requests. TanStack Query caches results. Try the service-status example.",
       "dependsOn": [],
@@ -90,7 +90,7 @@
       "residue": ["@tanstack/react-query", "core/query", "features/status", "ServiceStatus"]
     },
     "state": {
-      "title": "Shared browser state",
+      "title": "Shared browser state (Zustand)",
       "recommended": true,
       "description": "Keep interface choices across screens. Zustand shares state, and browser storage remembers which demo tips you dismissed.",
       "dependsOn": [],
@@ -119,7 +119,7 @@
       "residue": ["axios", "features/uploads", "api/uploads", "uploadsNavItem"]
     },
     "telemetry": {
-      "title": "Request tracing",
+      "title": "Request tracing (OpenTelemetry)",
       "recommended": true,
       "description": "Find where a request spends time. OpenTelemetry exports traces after you configure a collector; it is off by default.",
       "dependsOn": [],
