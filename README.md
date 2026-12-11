@@ -6,9 +6,10 @@ headers and a Docker image.
 
 <!-- @setup:start -->
 
-Part of Tamson Starter Kits. This README describes the starter; run `npm run init` to turn it into
-your own project (site identity, locales, optional modules). Initialization rewrites this file's
-title and first paragraph and removes the sections marked as starter-only.
+Part of [Tamson Starter Kits](https://ufuktamson.github.io/tamson-starter-kits/). This README describes the starter; run `npm run init` to
+turn it into your own project (site identity, locales, optional modules). Initialization rewrites
+this file's title and first paragraph and removes the sections marked as starter-only. The
+[Next.js Starter guide](https://ufuktamson.github.io/tamson-starter-kits/docs/nextjs.html) explains each technology and feature.
 
 <!-- @setup:end -->
 
