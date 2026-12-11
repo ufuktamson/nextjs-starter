@@ -18,7 +18,8 @@ export function buildContentSecurityPolicy({ nonce, development }: CspOptions): 
       "'strict-dynamic'",
       ...(development ? ["'unsafe-eval'"] : []),
     ],
-    'style-src': ["'self'", `'nonce-${nonce}'`, ...(development ? ["'unsafe-inline'"] : [])],
+    // A nonce would make browsers ignore unsafe-inline and block the dev overlay's styles.
+    'style-src': development ? ["'self'", "'unsafe-inline'"] : ["'self'", `'nonce-${nonce}'`],
     'style-src-attr': ["'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:'],
     'font-src': ["'self'"],

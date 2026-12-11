@@ -161,7 +161,7 @@ export function setPackageMetadata(pkg, inputs, removedModules, manifest) {
 }
 
 export function setCopyright(license, holder, year) {
-  return license.replace(/^Copyright \(c\) .*$/m, `Copyright (c) ${year} ${holder}`);
+  return license.replace(/^Copyright \(c\) .*$/m, () => `Copyright (c) ${year} ${holder}`);
 }
 
 /** Replaces the first level-one heading and the paragraph after it. */
@@ -835,7 +835,7 @@ function prepareLocalEnv(root, apiUrl = LOCAL_API_URL) {
     const example = readFileSync(path.join(root, '.env.example'), 'utf8');
     // Keys the example lacks (modules not kept) are ignored.
     const values = { SESSION_SECRET: newSecret(), AUTH_API_URL: apiUrl };
-    writeFileSync(envFile, createEnv(example, values), { mode: 0o600 });
+    writeFileSync(envFile, createEnv(example, values), { flag: 'wx', mode: 0o600 });
     return { created: true, apiUrl };
   } catch (error) {
     return { created: false, apiUrl: undefined, error: error.message };

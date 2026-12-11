@@ -257,6 +257,11 @@ describe('metadata', () => {
     const license =
       'MIT License\n\nCopyright (c) 2026 Someone Else\n\nPermission is hereby granted';
     assert.match(setCopyright(license, 'Acme Ltd', 2027), /^Copyright \(c\) 2027 Acme Ltd$/m);
+    assert.ok(
+      setCopyright(license, 'Acme $& Partners', 2027).includes(
+        'Copyright (c) 2027 Acme $& Partners',
+      ),
+    );
   });
 
   it('sets the README title and lead paragraph', () => {

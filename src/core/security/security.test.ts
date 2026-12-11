@@ -22,10 +22,13 @@ describe('content security policy', () => {
     expect(JSON.stringify(csp)).not.toContain('unsafe-eval');
   });
 
-  it('relaxes eval and websockets only for next dev', () => {
+  it('allows eval, websockets and unnonced overlay styles in next dev', () => {
     const csp = directives(buildContentSecurityPolicy({ nonce: 'n', development: true }));
     expect(csp['script-src']).toContain("'unsafe-eval'");
     expect(csp['connect-src']).toContain('ws:');
+    expect(csp['style-src']).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(csp['script-src']).toContain("'nonce-n'");
+    expect(csp['script-src']).not.toContain("'unsafe-inline'");
   });
 
   it('creates a fresh 128-bit nonce per call', () => {

@@ -55,13 +55,21 @@ describe('createEnv', () => {
     assert.match(apiUrlProblem('localhost:4000'), /absolute http\(s\) URL/);
     assert.match(apiUrlProblem('http://127.0.0.1:4000/'), /trailing slash/);
   });
+
+  it('rejects credential-bearing URLs and invalid ports without echoing the input', () => {
+    const issue = apiUrlProblem('https://demo:placeholder@api.example.com');
+    assert.match(issue, /must not contain credentials/);
+    assert.doesNotMatch(issue, /demo|placeholder/);
+    for (const port of ['0', '65536', 'bad']) assert.ok(apiUrlProblem('http://localhost:' + port));
+  });
 });
 
 describe('checkSetup', () => {
   const project = () => {
     const root = mkdtempSync(path.join(tmpdir(), 'setup-env-'));
     temps.push(root);
-    writeFileSync(path.join(root, '.nvmrc'), `${process.versions.node}\n`);
+    writeFileSync(path.join(root, '.nvmrc'), '26\n');
+    writeFileSync(path.join(root, 'package.json'), '{"engines":{"node":">=26.15.0 <27"}}');
     return root;
   };
 
@@ -70,6 +78,11 @@ describe('checkSetup', () => {
     const [problem] = await checkSetup(project(), { isFree: busy(3000) });
     assert.match(problem, /Port 3000 is already in use/);
     assert.match(problem, /PORT=3001 SITE_URL=http:\/\/localhost:3001 npm run dev/);
+  });
+
+  it('uses the package engine floor even with a major-only .nvmrc', async () => {
+    const [problem] = await checkSetup(project(), { isFree: busy(), nodeVersion: '26.13.1' });
+    assert.match(problem, />=26\.15\.0 <27/);
   });
 
   it('detects a real listener and a wrong Node.js version', async () => {

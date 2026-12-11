@@ -79,7 +79,9 @@ docker compose up --build            # Compose reads .env in the project directo
 ### Sign-in
 
 `npm run setup` points sign-in at the Tamson NestJS API on `http://127.0.0.1:4000` (its port after
-its own `npm run setup`): start it with `npm run start:dev` in the API project. Without an API, use
+its own `npm run setup`): start it with `npm run start:dev` in the API project. If setup selected
+another port, pass its URL to `npm run setup -- --api-url <url>` before creating `.env.local`,
+or update `AUTH_API_URL` in the existing file and restart Next.js. Without an API, use
 the local stub: set `AUTH_API_URL=http://127.0.0.1:4010` in `.env.local` (or remove the line), then
 
 ```sh

@@ -33,7 +33,7 @@ export function parseEnv(text) {
 
 /** Sets KEY=value on its existing line; keys the file does not have stay absent. */
 export function setEnvValue(text, key, value) {
-  return text.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`);
+  return text.replace(new RegExp(`^${key}=.*$`, 'm'), () => `${key}=${value}`);
 }
 
 function canListen(port, host) {
@@ -57,9 +57,16 @@ export async function isPortFree(port) {
 
 /** An absolute http(s) URL without a trailing slash, or the reason it is not. */
 export function apiUrlProblem(value) {
-  if (!/^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(value) || value.endsWith('/')) {
+  const url = URL.parse(value);
+  if (
+    !/^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(value) ||
+    value.endsWith('/') ||
+    !url ||
+    url.port === '0'
+  ) {
     return 'The API URL must be an absolute http(s) URL without a trailing slash, e.g. http://127.0.0.1:4000';
   }
+  if (url.username || url.password) return 'The API URL must not contain credentials';
   return undefined;
 }
 
@@ -78,14 +85,19 @@ export function createEnv(example, values = {}) {
   return `${header}${text}`;
 }
 
-/** Node.js version required by .nvmrc (same major, at least that version). */
+/** Node.js engine floor (same major, at least the declared minimum). */
 export function nodeVersionProblem(required, actual = process.versions.node) {
-  const want = required.trim().replace(/^v/, '').split('.').map(Number);
+  const want = required
+    .trim()
+    .replace(/^(>=|v)/, '')
+    .split(/\s/, 1)[0]
+    .split('.')
+    .map(Number);
   const have = actual.split('.').map(Number);
   const older = have[1] < want[1] || (have[1] === want[1] && (have[2] ?? 0) < (want[2] ?? 0));
   if (have[0] === want[0] && !older) return undefined;
   return (
-    `Node.js ${required.trim()} is required (from .nvmrc); this is ${actual}. ` +
+    `Node.js ${required.trim()} is required; this is ${actual}. ` +
     'Switch with "nvm install && nvm use" (or "fnm use", or Volta), then run the command again.'
   );
 }
@@ -93,11 +105,9 @@ export function nodeVersionProblem(required, actual = process.versions.node) {
 /** Problems that stop `npm run dev` from working as expected, each with the fix. */
 export async function checkSetup(root, { isFree = isPortFree, nodeVersion, port = DEV_PORT } = {}) {
   const problems = [];
-  const nvmrc = path.join(root, '.nvmrc');
-  if (existsSync(nvmrc)) {
-    const issue = nodeVersionProblem(readFileSync(nvmrc, 'utf8'), nodeVersion);
-    if (issue) problems.push(issue);
-  }
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const nodeIssue = nodeVersionProblem(pkg.engines.node, nodeVersion);
+  if (nodeIssue) problems.push(nodeIssue);
   if (!(await isFree(port))) {
     const next = port + 1;
     problems.push(
@@ -136,7 +146,7 @@ async function main() {
       console.log('✔ .env.local already exists; it was left unchanged.');
     } else {
       const example = readFileSync(path.join(root, '.env.example'), 'utf8');
-      writeFileSync(envFile, createEnv(example, values), { mode: 0o600 });
+      writeFileSync(envFile, createEnv(example, values), { flag: 'wx', mode: 0o600 });
       console.log('✔ Created .env.local (never commit it).');
       console.log(`  Sign-in uses ${values.AUTH_API_URL}.`); // @module auth
     }
