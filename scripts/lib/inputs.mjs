@@ -104,3 +104,63 @@ export function validateInputs(inputs) {
   }
   return { problems, warnings };
 }
+
+// --- Derived defaults (the interactive suggestions and the defaults of --config files) ---------
+
+const FOLD = {
+  ı: 'i',
+  İ: 'I',
+  ß: 'ss',
+  æ: 'ae',
+  Æ: 'AE',
+  ø: 'o',
+  Ø: 'O',
+  đ: 'd',
+  Đ: 'D',
+  ł: 'l',
+  Ł: 'L',
+};
+
+/** Latin letters without accents ("Açık Portal" becomes "Acik Portal"), for identifiers. */
+export function asciiFold(value) {
+  return value
+    .replace(/[ıİßæÆøØđĐłŁ]/g, (letter) => FOLD[letter])
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '');
+}
+
+/** "Açık Portal" becomes "acik-portal"; empty when nothing usable remains. */
+export function toPackageName(displayName) {
+  return asciiFold(displayName)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 214)
+    .replace(/-+$/, '');
+}
+
+/** "acik-portal" stays "acik-portal": starts with a letter, at most 32 characters. */
+export function toCookiePrefix(packageName) {
+  const prefix = packageName
+    .replace(/^[^a-z]+/, '')
+    .slice(0, 32)
+    .replace(/-+$/, '');
+  return prefix.length >= 2 ? prefix : 'app';
+}
+
+/**
+ * Fills inputs that can be derived and were not given: packageName from displayName and
+ * cookiePrefix from packageName. Given values always win, so existing config files keep their
+ * meaning.
+ */
+export function deriveInputs(inputs) {
+  const derived = { ...inputs };
+  if (derived.packageName === undefined && typeof derived.displayName === 'string') {
+    const packageName = toPackageName(derived.displayName);
+    if (packageName) derived.packageName = packageName;
+  }
+  if (derived.cookiePrefix === undefined && typeof derived.packageName === 'string') {
+    derived.cookiePrefix = toCookiePrefix(derived.packageName);
+  }
+  return derived;
+}

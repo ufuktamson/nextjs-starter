@@ -12,10 +12,13 @@ import {
   isLocaleCatalog,
   main,
   moduleSelectionProblems,
+  nextSteps,
+  profileModules,
   removeSetupBlocks,
   setCopyright,
   setPackageMetadata,
   setReadmeTitle,
+  toggleModule,
   validModuleSelections,
   verifyStagedIdentity,
   verifyWorkspaceSafety,
@@ -181,6 +184,36 @@ describe('module selections', () => {
       validModuleSelections(chained).map((kept) => kept.join()),
       ['', 'auth', 'query', 'auth,query', 'auth,query,admin'],
     );
+  });
+});
+
+describe('profiles and next steps', () => {
+  const starterManifest = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, '..', 'starter.modules.json'), 'utf8'),
+  );
+
+  it('names the recommended profile and keeps full and minimal as before', () => {
+    const recommended = profileModules(starterManifest, 'recommended');
+    assert.deepEqual(recommended, ['auth', 'query', 'state', 'telemetry']);
+    assert.equal(deriveProfile(starterManifest, recommended), 'recommended');
+    assert.equal(deriveProfile(starterManifest, Object.keys(starterManifest.modules)), 'full');
+    assert.equal(deriveProfile(starterManifest, []), 'minimal');
+    assert.equal(deriveProfile(starterManifest, ['query']), 'custom');
+    assert.deepEqual(toggleModule(starterManifest, ['auth'], 'query', true), ['auth', 'query']);
+    for (const module of Object.values(starterManifest.modules)) {
+      assert.equal(typeof module.title, 'string');
+      assert.equal(typeof module.recommended, 'boolean');
+    }
+  });
+
+  it('lists the commands to a running app for the chosen API', () => {
+    const nest = nextSteps(['auth'], { created: true, apiUrl: 'http://127.0.0.1:4000' });
+    assert.match(nest, /Created \.env\.local/);
+    assert.match(nest, /Sign-in uses the API at http:\/\/127\.0\.0\.1:4000/);
+    const stub = nextSteps(['auth'], { created: true, apiUrl: 'http://127.0.0.1:4010' });
+    assert.match(stub, /npm run auth:stub/);
+    assert.doesNotMatch(nextSteps([], { created: true }), /auth:stub|Sign-in/);
+    assert.match(nextSteps([], { created: false }), /run "npm run setup"/);
   });
 });
 

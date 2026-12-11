@@ -24,11 +24,28 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES, validateInputs } from './lib/inputs.mjs';
+import {
+  DEFAULT_LOCALE,
+  deriveInputs,
+  SUPPORTED_LOCALES,
+  toCookiePrefix,
+  toPackageName,
+  validateCookiePrefix,
+  validateDisplayName,
+  validateInputs,
+  validatePackageName,
+  validateSiteUrl,
+} from './lib/inputs.mjs';
+import { createPrompter, PromptCancelled } from './lib/prompt.mjs';
 import { npmCommand, npxCommand, run, runRaw, runStreaming } from './lib/process.mjs';
+import { apiUrlProblem, createEnv, newSecret } from './setup-env.mjs';
+
+/** Where the Tamson NestJS API listens after its own `npm run setup`. */
+const LOCAL_API_URL = 'http://127.0.0.1:4000';
+/** Where `npm run auth:stub` listens. */
+const STUB_API_URL = 'http://127.0.0.1:4010';
 
 const MANIFEST = 'starter.modules.json';
 const IDENTITY = 'site.identity.json';
@@ -155,11 +172,40 @@ export function setReadmeTitle(readme, title, description) {
   );
 }
 
-export function deriveProfile(manifest, keptModules) {
+/** Modules each profile keeps; "custom" is any other selection. */
+export function profileModules(manifest, profile) {
   const all = Object.keys(manifest.modules);
-  if (keptModules.length === all.length) return 'full';
-  if (keptModules.length === 0) return 'minimal';
-  return 'custom';
+  if (profile === 'full') return all;
+  if (profile === 'minimal') return [];
+  if (profile === 'recommended') return all.filter((name) => manifest.modules[name].recommended);
+  throw new Error(`Unknown profile "${profile}"`);
+}
+
+export function deriveProfile(manifest, keptModules) {
+  const same = (profile) => profileModules(manifest, profile).join() === keptModules.join();
+  // Full first: when every module is recommended, the full profile keeps its name.
+  return ['full', 'minimal', 'recommended'].find(same) ?? 'custom';
+}
+
+/**
+ * Selecting a module also selects what it needs; deselecting one also deselects what needs it.
+ * Returns the selection in manifest order.
+ */
+export function toggleModule(manifest, kept, name, on) {
+  const next = new Set(kept);
+  const visit = (current) => {
+    if (on ? next.has(current) : !next.has(current)) return;
+    if (on) next.add(current);
+    else next.delete(current);
+    const related = on
+      ? (manifest.modules[current].dependsOn ?? [])
+      : Object.keys(manifest.modules).filter((other) =>
+          (manifest.modules[other].dependsOn ?? []).includes(current),
+        );
+    for (const other of related) visit(other);
+  };
+  visit(name);
+  return Object.keys(manifest.modules).filter((module) => next.has(module));
 }
 
 /** True for a locale message catalog: `messages/<locale>.json` anywhere in the tree. */
@@ -281,55 +327,147 @@ function parseArgs(argv) {
   return args;
 }
 
-async function promptInputs(manifest, previousIdentity) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const ask = async (question, fallback) => {
-    const answer = (
-      await rl.question(fallback ? `${question} (${fallback}): ` : `${question}: `)
-    ).trim();
-    return answer === '' ? fallback : answer;
-  };
-  try {
-    const displayName = await ask('Site name shown in the header and titles (e.g. Acme Portal)');
-    const packageName = await ask('npm package name, kebab-case (e.g. acme-portal)');
-    const description = await ask('One-sentence description');
-    const copyrightHolder = await ask('Copyright holder (LICENSE)');
-    const siteUrl = await ask(
-      'Public origin, or keep the placeholder until it is known',
-      previousIdentity.siteUrl,
-    );
-    const keepTurkish = await ask('Keep the Turkish example locale? [y/n]', 'y');
-    const cookiePrefix = await ask('Cookie and storage name prefix', packageName?.split('-')[0]);
-    const modules = [];
-    for (const [moduleName, module] of Object.entries(manifest.modules)) {
-      const keep = await ask(
-        `Keep optional module "${moduleName}"? ${module.description} [y/n]`,
-        'y',
-      );
-      if (/^y/i.test(keep)) modules.push(moduleName);
-    }
-    return {
-      displayName,
-      packageName,
-      description,
-      copyrightHolder,
-      siteUrl,
-      locales: /^y/i.test(keepTurkish) ? ['en', 'tr'] : ['en'],
-      cookiePrefix,
-      modules,
-    };
-  } finally {
-    rl.close();
-  }
+const firstProblem = (problems) => problems[0];
+
+/** Asks for the profile, then (for Custom) each optional module. */
+async function promptModules(prompter, manifest) {
+  const names = Object.keys(manifest.modules);
+  const titles = (list) => list.map((name) => manifest.modules[name].title).join(', ');
+  const recommended = profileModules(manifest, 'recommended');
+  const others = names.filter((name) => !recommended.includes(name));
+  const profile = await prompter.select('Which features do you want?', [
+    {
+      value: 'recommended',
+      label: 'Recommended',
+      description: `${titles(recommended)}. A good start for most web apps.`,
+    },
+    {
+      value: 'full',
+      label: 'Full',
+      description: `Everything, adding ${titles(others) || 'nothing else'}.`,
+    },
+    {
+      value: 'minimal',
+      label: 'Minimal',
+      description: 'No optional features: pages, themes, languages, security headers only.',
+    },
+    { value: 'custom', label: 'Custom', description: 'Choose each feature yourself.' },
+  ]);
+  if (profile !== 'custom') return profileModules(manifest, profile);
+  return prompter.multiSelect(
+    'Choose the features to keep',
+    names.map((name) => ({
+      value: name,
+      label: manifest.modules[name].title,
+      description: manifest.modules[name].description,
+    })),
+    {
+      initial: recommended,
+      toggle: (kept, name, on) => toggleModule(manifest, kept, name, on),
+      validate: (kept) => moduleSelectionProblems(manifest, kept)[0],
+    },
+  );
 }
 
-async function confirm(question) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return /^y/i.test((await rl.question(`${question} [y/N]: `)).trim());
-  } finally {
-    rl.close();
+async function promptInputs(manifest, previousIdentity, prompter) {
+  prompter.heading('Set up your Next.js app');
+  prompter.note(
+    'A few questions; press Enter to accept a suggestion. Everything can be changed later.',
+  );
+  const displayName = await prompter.text('Site name', {
+    hint: 'Shown in the header, page titles and footer, e.g. "Acme Portal".',
+    validate: (value) => firstProblem(validateDisplayName(value)),
+  });
+  const description = await prompter.text('One-sentence description', {
+    initial: `${displayName}, a web app built with Next.js.`,
+    hint: 'Used in README.md and package.json.',
+    validate: (value) => (value ? undefined : 'A description is required'),
+  });
+  const copyrightHolder = await prompter.text('Copyright holder', {
+    hint:
+      "Who owns this code: your full name, or your company's legal name. It goes into the MIT " +
+      'LICENSE as "Copyright (c) <year> <holder>". Ask your employer or client if unsure.',
+    validate: (value) => (value ? undefined : 'Enter the owner as it should appear in LICENSE'),
+  });
+  const siteUrl = await prompter.text('Public web address', {
+    initial: previousIdentity.siteUrl,
+    hint:
+      'Where people will open the site in production, e.g. https://portal.acme.com (no path). ' +
+      `Not known yet? Keep ${previousIdentity.siteUrl}: development always uses ` +
+      'http://localhost:3000, and production refuses to start until SITE_URL is set.',
+    validate: (value) => firstProblem(validateSiteUrl(value)),
+  });
+  const modules = await promptModules(prompter, manifest);
+  const locales = await prompter.select('Languages', [
+    {
+      value: ['en', 'tr'],
+      label: 'English and Turkish',
+      description: 'Shows how a second language works (Turkish under /tr); add your own later.',
+    },
+    { value: ['en'], label: 'English only', description: 'The Turkish example is removed.' },
+  ]);
+  let localApiUrl;
+  if (modules.includes('auth')) {
+    localApiUrl = await prompter.select('Which API should sign-in use during development?', [
+      {
+        value: LOCAL_API_URL,
+        label: 'Tamson NestJS API',
+        description: `The API from create-tamson-app, at ${LOCAL_API_URL} (its default).`,
+      },
+      {
+        value: STUB_API_URL,
+        label: 'Built-in stub',
+        description: 'No backend needed: run "npm run auth:stub" beside "npm run dev".',
+      },
+      { value: 'other', label: 'Another URL' },
+    ]);
+    if (localApiUrl === 'other') {
+      localApiUrl = await prompter.text('API URL', {
+        initial: LOCAL_API_URL,
+        validate: apiUrlProblem,
+      });
+    }
   }
+
+  let { packageName, cookiePrefix } = deriveInputs({ displayName });
+  packageName ??= '';
+  cookiePrefix ??= '';
+  prompter.note(
+    `Technical settings: npm package "${packageName || '(enter one)'}", cookie and storage ` +
+      `prefix "${cookiePrefix || '(enter one)'}".`,
+  );
+  const ready = packageName !== '' && validatePackageName(packageName).length === 0;
+  const review = !ready
+    ? true
+    : await prompter.select('Technical settings', [
+        { value: false, label: 'Use these suggestions', description: 'Recommended.' },
+        { value: true, label: 'Review and change them' },
+      ]);
+  if (review) {
+    packageName = await prompter.text('npm package name', {
+      initial: packageName,
+      hint: 'Lowercase words joined by hyphens.',
+      validate: (value) => firstProblem(validatePackageName(value)),
+    });
+    cookiePrefix = await prompter.text('Cookie and storage name prefix', {
+      initial: toCookiePrefix(packageName),
+      hint: 'Names the session cookie (__Host-<prefix>-session) and browser storage keys.',
+      validate: (value) => firstProblem(validateCookiePrefix(value)),
+    });
+  } else {
+    packageName ||= toPackageName(displayName);
+  }
+  return {
+    displayName,
+    packageName,
+    description,
+    copyrightHolder,
+    siteUrl,
+    locales,
+    cookiePrefix,
+    modules,
+    ...(localApiUrl ? { localApiUrl } : {}),
+  };
 }
 
 // --- Lifecycle -------------------------------------------------------------------------------
@@ -370,6 +508,13 @@ function stepValidate(inputs, manifest) {
   problems.push(...result.problems);
   const kept = Array.isArray(inputs.modules) ? inputs.modules : [];
   problems.push(...moduleSelectionProblems(manifest, kept));
+  if (inputs.localApiUrl !== undefined) {
+    const issue =
+      typeof inputs.localApiUrl === 'string'
+        ? apiUrlProblem(inputs.localApiUrl)
+        : 'localApiUrl must be a URL';
+    if (issue) problems.push(`localApiUrl: ${issue}`);
+  }
   if (problems.length > 0) throw new StepError(1, `Invalid input:\n  - ${problems.join('\n  - ')}`);
   for (const warning of result.warnings) log(`Warning: ${warning}`);
   const removed = Object.keys(manifest.modules).filter((name) => !kept.includes(name));
@@ -682,6 +827,49 @@ with "git status". To return to HEAD, review and run these commands yourself:
 Then run "npm run init" again.`);
 }
 
+/** Creates the local .env.local (ignored by Git) unless one exists; failures only cost a hint. */
+function prepareLocalEnv(root, apiUrl = LOCAL_API_URL) {
+  const envFile = path.join(root, '.env.local');
+  if (existsSync(envFile)) return { created: false, apiUrl: undefined };
+  try {
+    const example = readFileSync(path.join(root, '.env.example'), 'utf8');
+    // Keys the example lacks (modules not kept) are ignored.
+    const values = { SESSION_SECRET: newSecret(), AUTH_API_URL: apiUrl };
+    writeFileSync(envFile, createEnv(example, values), { mode: 0o600 });
+    return { created: true, apiUrl };
+  } catch (error) {
+    return { created: false, apiUrl: undefined, error: error.message };
+  }
+}
+
+/** The commands that take a fresh project to a running app, in order. */
+export function nextSteps(kept, env) {
+  const lines = [
+    env.created
+      ? 'Created .env.local with a generated local secret (ignored by Git).'
+      : `.env.local was not created${env.error ? ` (${env.error})` : ''}: run "npm run setup".`,
+    '',
+    'Next steps',
+    '  nvm use                     # Node.js version from .nvmrc (or fnm use / volta)',
+  ];
+  if (kept.includes('auth')) {
+    if (env.apiUrl === STUB_API_URL) {
+      lines.push('  npm run auth:stub           # local sign-in API (keep it running)');
+    } else {
+      lines.push(
+        `  # Sign-in uses the API at ${env.apiUrl ?? LOCAL_API_URL}: start it first (Tamson NestJS: npm run start:dev),`,
+        `  # or the built-in stub: set AUTH_API_URL=${STUB_API_URL} in .env.local, then npm run auth:stub.`,
+      );
+    }
+  }
+  lines.push(
+    '  npm run dev                 # http://localhost:3000 (checks the port first)',
+    '',
+    'Commit the changes ("git status" lists them); create-tamson-app commits them for you.',
+  );
+  return lines.join('\n');
+}
+
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd() } = {}) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -691,29 +879,49 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd() }
   const root = run('git', ['rev-parse', '--show-toplevel'], { cwd });
   const manifest = readJson(path.join(root, MANIFEST));
   const previousIdentity = readJson(path.join(root, IDENTITY));
-  const inputs = args.config
-    ? readJson(path.resolve(cwd, args.config))
-    : await promptInputs(manifest, previousIdentity);
+  const prompter = args.config ? undefined : createPrompter();
+  let inputs;
+  try {
+    inputs = args.config
+      ? deriveInputs(readJson(path.resolve(cwd, args.config)))
+      : await promptInputs(manifest, previousIdentity, prompter);
+  } catch (error) {
+    prompter?.close();
+    if (!(error instanceof PromptCancelled)) throw error;
+    log('Cancelled; nothing was changed.');
+    return 1;
+  }
+  const started = Date.now();
 
   let staging;
   let applied = false;
   try {
     const plan = stepValidate(inputs, manifest);
+    const titles = (names) =>
+      names.map((name) => manifest.modules[name].title).join(', ') || 'none';
     console.log(`
 [init] Plan
-  "${inputs.displayName}", npm ${inputs.packageName}, site ${inputs.siteUrl}, cookies ${inputs.cookiePrefix}-*
-  locales [${plan.keptLocales.join(', ')}]; remove locales [${plan.removedLocales.join(', ')}]
-  profile ${plan.profile}; keep [${plan.kept.join(', ')}]; remove [${plan.removed.join(', ')}]`);
+  Site         ${inputs.displayName} at ${inputs.siteUrl} (npm ${inputs.packageName}, cookies ${inputs.cookiePrefix}-*)
+  Features     ${titles(plan.kept)} (${plan.profile} profile)
+  Left out     ${titles(plan.removed)}
+  Languages    ${plan.keptLocales.join(', ')}${plan.removedLocales.length > 0 ? ` (removing ${plan.removedLocales.join(', ')})` : ''}
+  Modules      keep [${plan.kept.join(', ')}]; remove [${plan.removed.join(', ')}]`);
     step(2, 'Verify workspace safety');
     const head = verifyWorkspaceSafety(root);
     if (args.dryRun) {
       log('Dry run: steps 1-2 passed; nothing was written.');
       return 0;
     }
-    if (!args.yes && !args.config && !(await confirm('Initialize the project with this plan?'))) {
-      log('Cancelled; nothing was changed.');
-      return 1;
+    if (prompter && !args.yes) {
+      const proceed = await prompter
+        .confirm('Create the project with this plan?')
+        .catch(() => false);
+      if (!proceed) {
+        log('Cancelled; nothing was changed.');
+        return 1;
+      }
     }
+    prompter?.close();
     const starterPkg = readJson(path.join(root, 'package.json'));
     const staged = stepStage(root, head, inputs, plan, manifest, previousIdentity);
     staging = staged.staging;
@@ -749,14 +957,11 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd() }
       return manifest.setupOnly.paths.filter((file) => existsSync(path.join(root, file)));
     });
     if (leftovers.length > 0) log(`Delete these setup-only files by hand: ${leftovers.join(', ')}`);
+    const env = prepareLocalEnv(root, inputs.localApiUrl);
+    const seconds = Math.round((Date.now() - started) / 1000);
     console.log(`
-[init] Done: ${inputs.displayName} (${plan.profile} profile). Review with "git status", then commit.
-
-Next steps
-  cp .env.example .env.local          # local configuration (never committed)
-  npm run dev                         # http://localhost:3000
-  npm run build && npm start          # production server
-  docker compose up --build           # production image (docs/deployment.md)`);
+[init] Done in ${seconds} s: ${inputs.displayName} (${plan.profile} profile).
+${nextSteps(plan.kept, env)}`);
     return 0;
   } catch (error) {
     const number = error instanceof StepError ? error.step : '?';
@@ -769,6 +974,7 @@ Next steps
       );
     return 1;
   } finally {
+    prompter?.close();
     if (staging && !args.keepStaging) rmSync(staging, { recursive: true, force: true });
     else if (staging) log(`Staging kept at ${staging}`);
   }

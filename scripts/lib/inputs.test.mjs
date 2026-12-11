@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  deriveInputs,
+  toCookiePrefix,
+  toPackageName,
   validateCookiePrefix,
   validateDisplayName,
   validateInputs,
@@ -84,5 +87,30 @@ describe('field rules', () => {
     for (const bad of ['a', 'Acme', '1acme', 'acme_web', 'acme-', 'ac me', 'a'.repeat(33)]) {
       assert.equal(validateCookiePrefix(bad).length, 1, bad);
     }
+  });
+});
+
+describe('derived defaults', () => {
+  it('derives a valid package name and cookie prefix from any site name', () => {
+    for (const [name, pkg, prefix] of [
+      ['Açık Portal', 'acik-portal', 'acik-portal'],
+      ['123 Go', '123-go', 'go'],
+      ['X', 'x', 'app'],
+    ]) {
+      assert.equal(toPackageName(name), pkg);
+      assert.equal(toCookiePrefix(pkg), prefix);
+      assert.deepEqual(validatePackageName(pkg), []);
+      assert.deepEqual(validateCookiePrefix(prefix), []);
+    }
+  });
+
+  it('fills only what a config file leaves out', () => {
+    assert.deepEqual(deriveInputs({ displayName: 'Acme Portal' }), {
+      displayName: 'Acme Portal',
+      packageName: 'acme-portal',
+      cookiePrefix: 'acme-portal',
+    });
+    const explicit = { displayName: 'Acme Portal', packageName: 'portal', cookiePrefix: 'acme' };
+    assert.deepEqual(deriveInputs(explicit), explicit);
   });
 });

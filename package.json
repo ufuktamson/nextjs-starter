@@ -10,6 +10,8 @@
     "node": ">=26.15.0 <27"
   },
   "scripts": {
+    "setup": "node scripts/setup-env.mjs",
+    "predev": "node scripts/setup-env.mjs --check",
     "dev": "next dev",
     "build": "next build && node scripts/prepare-standalone.mjs",
     "start": "node .next/standalone/server.js",

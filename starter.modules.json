@@ -35,7 +35,9 @@
   },
   "modules": {
     "auth": {
-      "description": "Sign-in, registration and sign-out against the reference auth API with an encrypted __Host- session cookie and a refresh Route Handler.",
+      "title": "Sign-in",
+      "recommended": true,
+      "description": "Sign-up, sign-in and sign-out against your API, with an encrypted session cookie. Works with the Tamson NestJS API or a local stub.",
       "dependsOn": [],
       "paths": [
         "src/features/auth",
@@ -72,7 +74,9 @@
       ]
     },
     "query": {
-      "description": "TanStack Query provider and a live service-status widget polling /api/health.",
+      "title": "Live data",
+      "recommended": true,
+      "description": "TanStack Query for data that refreshes in the browser; includes a live service-status widget.",
       "dependsOn": [],
       "paths": [
         "src/core/query",
@@ -86,7 +90,9 @@
       "residue": ["@tanstack/react-query", "core/query", "features/status", "ServiceStatus"]
     },
     "state": {
-      "description": "Zustand client state shared across routes: dismissible tips persisted in localStorage.",
+      "title": "Shared client state",
+      "recommended": true,
+      "description": "Zustand for state shared between pages, such as dismissible tips saved in the browser.",
       "dependsOn": [],
       "paths": ["src/features/tips", "e2e/state.spec.ts", "docs/modules/state.md"],
       "packages": ["zustand"],
@@ -95,7 +101,9 @@
       "residue": ["zustand", "features/tips", "TipsBanner", "RestoreTips"]
     },
     "uploads": {
-      "description": "File upload with progress (Axios) to an origin-, size- and type-checked Route Handler.",
+      "title": "File uploads",
+      "recommended": false,
+      "description": "File upload with a progress bar to a Route Handler that checks origin, size and type.",
       "dependsOn": [],
       "paths": [
         "src/features/uploads",
@@ -111,7 +119,9 @@
       "residue": ["axios", "features/uploads", "api/uploads", "uploadsNavItem"]
     },
     "telemetry": {
-      "description": "OpenTelemetry traces exported over OTLP/HTTP from instrumentation.ts; inert without an endpoint.",
+      "title": "Tracing",
+      "recommended": true,
+      "description": "OpenTelemetry traces for finding slow requests; off until you set an endpoint, so it costs nothing.",
       "dependsOn": [],
       "paths": ["src/core/telemetry", "docs/modules/telemetry.md"],
       "packages": [

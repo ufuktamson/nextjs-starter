@@ -58,28 +58,36 @@ Example `init.json` (all fields required; `modules` lists the optional modules t
 ## Quick start
 
 ```sh
+nvm install && nvm use               # Node.js from .nvmrc (or fnm use / volta)
 npm ci
-npm run dev                          # http://localhost:3000
+npm run setup                        # creates .env.local with a generated local secret
+npm run dev                          # http://localhost:3000 (checks the port first)
 ```
 
-The app runs without a `.env` file. Production mode needs configuration:
+`npm run setup` never overwrites `.env.local`; without one, development defaults apply. When port
+3000 is taken, `npm run dev` stops and names the fix (`PORT=3001 SITE_URL=http://localhost:3001
+npm run dev`) instead of moving to another port with a mismatched origin. Production mode needs
+configuration:
 
 ```sh
-cp .env.example .env.local           # then edit; never commit it
 npm run build && npm start           # standalone server on port 3000
 docker compose up --build            # Compose reads .env in the project directory
 ```
 
 <!-- @module auth:start -->
 
-### Sign-in against the local stub
+### Sign-in
+
+`npm run setup` points sign-in at the Tamson NestJS API on `http://127.0.0.1:4000` (its port after
+its own `npm run setup`): start it with `npm run start:dev` in the API project. Without an API, use
+the local stub: set `AUTH_API_URL=http://127.0.0.1:4010` in `.env.local` (or remove the line), then
 
 ```sh
 npm run auth:stub                    # http://127.0.0.1:4010, user demo@example.com / demo-password
 npm run dev
 ```
 
-Development uses the stub by default. See [docs/modules/auth.md](docs/modules/auth.md).
+See [docs/modules/auth.md](docs/modules/auth.md).
 
 <!-- @module auth:end -->
 
