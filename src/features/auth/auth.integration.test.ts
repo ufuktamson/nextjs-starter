@@ -2,6 +2,7 @@
 // Only the Next.js request boundary (cookies, headers, locale) is replaced.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { site } from '@/core/config/site';
 import { AppError } from '@/core/errors/app-error';
 import { isolatedRequest, nextHeadersMock, request, setEnv } from '@/test/next-request';
 import { testLocale } from '@/test/locales';
@@ -112,7 +113,7 @@ describe('sign-in Server Action', () => {
       sameSite: 'lax',
       path: '/',
     });
-    expect(SESSION_COOKIE).toBe('__Host-tamson-session');
+    expect(SESSION_COOKIE).toBe(`__Host-${site.cookiePrefix}-session`);
     expect(written?.options).toMatchObject({
       httpOnly: true,
       secure: true,

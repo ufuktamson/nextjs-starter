@@ -2,6 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { site } from '@/core/config/site';
 import { renderWithIntl } from '@/test/intl';
 
 import messages from '../messages/en.json';
@@ -9,7 +10,7 @@ import { useTipsStore } from '../store';
 import { RestoreTips } from './restore-tips';
 import { TipsBanner } from './tips-banner';
 
-const STORAGE_KEY = 'tamson-tips';
+const STORAGE_KEY = `${site.cookiePrefix}-tips`;
 
 beforeEach(async () => {
   localStorage.clear();

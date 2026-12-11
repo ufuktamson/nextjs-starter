@@ -447,3 +447,24 @@ describe('repository locale markers', () => {
     assert.deepEqual(leftovers, []);
   });
 });
+
+describe('repository identity references', () => {
+  // Found by create-tamson-app: the full profile with a project cookie prefix failed in staging
+  // because tests hard-coded the starter's cookie and storage names.
+  it('derives cookie and storage names from site.identity.json everywhere', () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    const manifest = JSON.parse(readFileSync(path.join(root, 'starter.modules.json'), 'utf8'));
+    const identity = JSON.parse(readFileSync(path.join(root, 'site.identity.json'), 'utf8'));
+    const names = [`${identity.cookiePrefix}-session`, `${identity.cookiePrefix}-tips`];
+    const setupOnly = manifest.setupOnly.paths;
+    const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\0')
+      .filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file))
+      .filter((file) => !setupOnly.some((entry) => file === entry || file.startsWith(`${entry}/`)));
+    const hardCoded = files.filter((file) => {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      return names.some((name) => text.includes(name));
+    });
+    assert.deepEqual(hardCoded, []);
+  });
+});
