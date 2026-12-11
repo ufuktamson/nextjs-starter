@@ -44,6 +44,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run validate
+      # @setup:start
+      - name: Every valid module and locale selection (lint, typecheck, Knip, residue)
+        run: npm run check:modules
+      # @setup:end
       - run: npm audit --omit=dev --audit-level=high
       - run: npm audit signatures
 

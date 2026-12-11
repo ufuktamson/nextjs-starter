@@ -26,7 +26,8 @@
     "test:e2e:live": "playwright test --config playwright.live.config.ts",
     "validate": "npm run format:check && npm run lint && npm run typecheck && npm run knip && npm run test:coverage && npm run test:scripts",
     "auth:stub": "node scripts/auth-stub-server.mjs",
-    "init": "node scripts/init-project.mjs"
+    "init": "node scripts/init-project.mjs",
+    "check:modules": "node scripts/check-module-matrix.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.13",

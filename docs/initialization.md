@@ -29,8 +29,9 @@ page. The lifecycle is engineering-standards' project initialization (stage, ver
 6. **Verify:** `npm run validate` in staging; the identity file and enabled locales match the
    inputs; no residue of removed modules, removed locales or the starter identity.
 7. **Apply** the staged files to the working tree, `npm ci`, and write `.starter-kit.json`.
-8. **Clean up** setup-only files (`scripts/init-project*`, `scripts/lib`, `starter.modules.json`,
-   `.github/ci`, the `init` script, `@setup` blocks), then run lint and typecheck.
+8. **Clean up** setup-only files (`scripts/init-project*`, `scripts/check-module-matrix.mjs`,
+   `scripts/lib`, `starter.modules.json`, `.github/ci`, the `init` and `check:modules` scripts,
+   `@setup` blocks), then run lint and typecheck.
 
 A failure in steps 1–6 leaves the working tree untouched. After a failure in step 7 the script
 prints the Git commands that restore `HEAD`; it never runs them itself. A second run is refused.
@@ -40,6 +41,19 @@ prints the Git commands that restore `HEAD`; it never runs them itself. A second
 - **Full:** all modules and both locales.
 - **Minimal:** no optional module and English only. CI initializes it from
   `.github/ci/init-minimal.json` (non-default identity) and runs the build and Playwright on it.
+- **Custom:** any other selection. Every subset of the optional modules is valid, with or without
+  Turkish (64 selections). Step 1 rejects unknown and repeated module names, and a module whose
+  `dependsOn` is not kept, with the fix in the message.
+
+## Module matrix
+
+`npm run check:modules` (starter only) checks all 64 selections without installing anything. It
+stages each one exactly as step 3 does and links this checkout's `node_modules`. Then it runs
+Prettier, lint, typecheck, Knip, the script tests and the identity, locale and residue checks of
+step 6. `--tests` adds `npm run test:coverage` (thresholds included). To check one selection, pass
+`--only auth,query` and `--locales en,tr`; `--jobs 4` sets the parallelism (default 3). CI runs it
+without `--tests` after `npm run validate`. Dependency installation stays with the real
+initializer, which CI runs for the minimal profile.
 
 ## Markers
 

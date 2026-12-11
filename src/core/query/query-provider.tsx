@@ -22,8 +22,8 @@ function createQueryClient(): QueryClient {
 
 /**
  * TanStack Query for Client Components that need client-side server state (polling, refetch on
- * focus). Server Components fetch on the server instead. One client per browser tab; the auth
- * module's AccountBoundary remounts it when the account changes.
+ * focus). Server Components fetch on the server instead. One client per browser tab.
+ * The auth module's AccountBoundary remounts it when the account changes. // @module auth
  */
 export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(createQueryClient);

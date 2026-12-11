@@ -11,10 +11,12 @@ import {
   findResidue,
   isLocaleCatalog,
   main,
+  moduleSelectionProblems,
   removeSetupBlocks,
   setCopyright,
   setPackageMetadata,
   setReadmeTitle,
+  validModuleSelections,
   verifyStagedIdentity,
   verifyWorkspaceSafety,
 } from './init-project.mjs';
@@ -141,6 +143,43 @@ describe('applyMarkers', () => {
     assert.throws(
       () => applyMarkers(`// ${MODULE} auth:start\nx`, 'module', { removed: ['auth'], kept: [] }),
       /Unterminated/,
+    );
+  });
+});
+
+describe('module selections', () => {
+  const starterManifest = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, '..', 'starter.modules.json'), 'utf8'),
+  );
+  // A manifest with a dependency, to cover the rule the starter's own modules do not need yet.
+  const chained = {
+    modules: { auth: {}, query: {}, admin: { dependsOn: ['auth', 'query'] } },
+  };
+
+  it('accepts every subset of independent modules', () => {
+    const names = Object.keys(starterManifest.modules);
+    const selections = validModuleSelections(starterManifest);
+    assert.equal(selections.length, 2 ** names.length);
+    for (const kept of selections) {
+      assert.deepEqual(moduleSelectionProblems(starterManifest, kept), []);
+    }
+    assert.deepEqual(selections[0], []);
+    assert.deepEqual(selections.at(-1), names);
+  });
+
+  it('rejects missing dependencies, unknown and repeated names with a way out', () => {
+    assert.deepEqual(moduleSelectionProblems(chained, ['auth', 'admin']), [
+      'Module "admin" requires "query": keep "query" too, or remove "admin"',
+    ]);
+    assert.deepEqual(moduleSelectionProblems(chained, ['payments']), [
+      'Unknown module "payments" (modules: auth, query, admin)',
+    ]);
+    assert.deepEqual(moduleSelectionProblems(chained, ['auth', 'auth']), [
+      'Module "auth" is listed twice',
+    ]);
+    assert.deepEqual(
+      validModuleSelections(chained).map((kept) => kept.join()),
+      ['', 'auth', 'query', 'auth,query', 'auth,query,admin'],
     );
   });
 });
@@ -464,6 +503,10 @@ describe('repository locale markers', () => {
   // file kept by its module still imported a deleted Turkish catalog.
   it('leaves no reference to a removed locale catalog in files that stay', () => {
     const root = path.resolve(import.meta.dirname, '..');
+    // Initialization strips kept locales' markers; the staged copy that keeps Turkish (where this
+    // test also runs) legitimately imports tr.json, and a removed locale is a residue finding.
+    const locales = readFileSync(path.join(root, 'src/core/i18n/locales.ts'), 'utf8');
+    if (!locales.includes('@locale tr')) return;
     const manifest = JSON.parse(readFileSync(path.join(root, 'starter.modules.json'), 'utf8'));
     const setupOnly = manifest.setupOnly.paths;
     const files = sourceFiles(root, setupOnly);
