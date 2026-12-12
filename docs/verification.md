@@ -190,3 +190,11 @@ still remount account-scoped providers. Changing language loads a fresh document
 own nonce. The development and production browser checks exercised registration, navigation,
 logout, theme persistence and locale selection with console-error assertions enabled.
 Development startup left the tracked AGENTS.md and CLAUDE.md unchanged.
+
+## Hosted CI (2026-12-12)
+
+The repository is public and GitHub Actions runs on GitHub-hosted runners. At `6c28513`, the
+push run [48885245828](https://github.com/ufuktamson/nextjs-starter/actions/runs/48885245828) passed: checks with Gitleaks,
+audits and every module selection; Playwright end-to-end tests of the full and minimal profiles;
+the Docker image build. G-NX1 stays open: `next@latest` is still 16.5.1, and the announced
+2026-12-15 security release is not yet available.
