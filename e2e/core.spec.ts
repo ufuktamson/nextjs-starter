@@ -5,6 +5,7 @@ import settings from '../src/features/settings/messages/en.json' with { type: 'j
 import settingsTr from '../src/features/settings/messages/tr.json' with { type: 'json' }; // @locale tr
 import layout from '../messages/en.json' with { type: 'json' };
 import layoutTr from '../messages/tr.json' with { type: 'json' }; // @locale tr
+import identity from '../site.identity.json' with { type: 'json' };
 import { expect, expectAccessible, test } from './fixtures';
 
 test.describe('pages', () => {
@@ -32,6 +33,8 @@ test.describe('pages', () => {
     await nav.getByRole('link', { name: layout.Layout.settings }).click();
     await expect(page).toHaveURL('/settings');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(settings.Settings.title);
+    // After a client-side navigation the title streams in after the page content; scan once it has.
+    await expect(page).toHaveTitle(`${settings.Settings.title} · ${identity.displayName}`);
     await expectAccessible(page);
   });
 

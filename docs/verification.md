@@ -198,3 +198,12 @@ push run [48885245828](https://github.com/ufuktamson/nextjs-starter/actions/runs
 audits and every module selection; Playwright end-to-end tests of the full and minimal profiles;
 the Docker image build. G-NX1 stays open: `next@latest` is still 16.5.1, and the announced
 2026-12-15 security release is not yet available.
+
+**Title wait before axe (2026-12-12).** Push run
+[48953533632](https://github.com/ufuktamson/nextjs-starter/actions/runs/48953533632) failed one
+desktop test of `e2e (full)`: axe reported `document-title` on `/account` right after the
+sign-in redirect. After a client-side navigation, the title from the page's async
+`generateMetadata` streams in after the page content the test waited for. The two scans that
+follow a client-side navigation (`/account` after sign-in, `/settings` from the header) now first
+assert the expected title. No rule or scan was removed. Locally with Chrome: the two tests passed
+5 of 5 repetitions in both projects, and the whole suite passed (60 tests).

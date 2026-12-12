@@ -54,6 +54,8 @@ test('protects the account page and returns to it after sign-in', async ({ page,
   await expect(page.getByText(DEMO.email)).toBeVisible();
   const nav = page.getByRole('navigation', { name: layout.Layout.primaryNavigation });
   await expect(nav.getByRole('link', { name: t.nav.account })).toBeVisible();
+  // After a client-side navigation the title streams in after the page content; scan once it has.
+  await expect(page).toHaveTitle(`${t.account.title} · ${identity.displayName}`);
   await expectAccessible(page);
 
   const cookie = await sessionCookie(context);
