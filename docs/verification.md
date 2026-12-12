@@ -207,3 +207,9 @@ sign-in redirect. After a client-side navigation, the title from the page's asyn
 follow a client-side navigation (`/account` after sign-in, `/settings` from the header) now first
 assert the expected title. No rule or scan was removed. Locally with Chrome: the two tests passed
 5 of 5 repetitions in both projects, and the whole suite passed (60 tests).
+
+**Release v0.1.0 (2026-12-12).** `v0.1.0` is tagged on `ec10131`. Its push run
+[48956155637](https://github.com/ufuktamson/nextjs-starter/actions/runs/48956155637) passed every
+job: checks, e2e of the full and minimal profiles, and Docker. `create-tamson-app@0.1.0` from npm
+resolves this tag by default. G-NX1 stays open; the Next.js security release is checked on
+2026-12-15.

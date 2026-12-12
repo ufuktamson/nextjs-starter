@@ -10,6 +10,8 @@ Part of [Tamson Starter Kits](https://ufuktamson.github.io/tamson-starter-kits/)
 turn it into your own project (site identity, locales, optional modules). Initialization rewrites
 this file's title and first paragraph and removes the sections marked as starter-only. The
 [Next.js Starter guide](https://ufuktamson.github.io/tamson-starter-kits/docs/nextjs.html) explains each technology and feature.
+To create a project in one step, run `npm create tamson-app -- my-site --starter nextjs`
+([create-tamson-app](https://www.npmjs.com/package/create-tamson-app)).
 
 <!-- @setup:end -->
 
