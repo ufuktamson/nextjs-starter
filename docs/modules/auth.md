@@ -118,6 +118,12 @@ web server's limit. Enable forwarding only after configuring the
 
 ## Local stub
 
+Generated standalone projects default to **Local demo** when you omit `localApiUrl`.
+Run `npm run dev` and open **Sign in**.
+Use `demo@example.com` / `demo-password`. The app command starts the in-memory API on a free loopback port. Accounts reset on exit.
+Choosing a real API keeps it separate. Start that server first (`npm run dev` for a new NestJS project), then register.
+The full stack uses its own API. The manual `npm run auth:stub` command remains available for tests on port 4010.
+
 `npm run auth:stub` starts `scripts/auth-stub-server.mjs` (Node.js built-ins only, in memory) on
 `http://127.0.0.1:4010` with the demo user `demo@example.com` / `demo-password`. It implements the
 contract, including rotation, reuse detection with a grace window and rate limiting. With

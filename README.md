@@ -60,6 +60,8 @@ Example `init.json` (all fields required; `modules` lists the optional modules t
 
 ## Quick start
 
+After generation, run `npm run dev`. The install and setup steps below are for a fresh clone.
+
 ```sh
 nvm install && nvm use               # Node.js from .nvmrc (or fnm use / volta)
 npm ci
@@ -67,9 +69,7 @@ npm run setup                        # creates .env.local with a generated local
 npm run dev                          # http://localhost:3000 (checks the port first)
 ```
 
-`npm run setup` never overwrites `.env.local`; without one, development defaults apply. When port
-3000 is taken, `npm run dev` stops and names the fix (`PORT=3001 SITE_URL=http://localhost:3001
-npm run dev`) instead of moving to another port with a mismatched origin. Production mode needs
+`npm run setup` never overwrites `.env.local`; without one, development defaults apply. When 3000 is busy, the default development command selects a free port and matching local origin. Production mode needs
 configuration:
 
 ```sh
@@ -81,23 +81,18 @@ docker compose up --build            # Compose reads .env in the project directo
 
 ### Sign-in
 
-`npm run setup` points sign-in at the Tamson NestJS API on `http://127.0.0.1:4000` (its port after
-its own `npm run setup`): start it with `npm run start:dev` in the API project. If setup selected
-another port, pass its URL to `npm run setup -- --api-url <url>` before creating `.env.local`,
-or update `AUTH_API_URL` in the existing file and restart Next.js. Without an API, use
-the local stub: set `AUTH_API_URL=http://127.0.0.1:4010` in `.env.local` (or remove the line), then
-
-```sh
-npm run auth:stub                    # http://127.0.0.1:4010, user demo@example.com / demo-password
-npm run dev
-```
+Generated standalone projects default to **Local demo** when you omit `localApiUrl`.
+Run `npm run dev` and open **Sign in**.
+Use `demo@example.com` / `demo-password`. The app command starts the in-memory API on a free loopback port. Accounts reset on exit.
+Choosing a real API keeps it separate. Start that server first (`npm run dev` for a new NestJS project), then register.
+The full stack uses its own API. The manual `npm run auth:stub` command remains available for tests on port 4010.
 
 See [docs/modules/auth.md](docs/modules/auth.md).
 
 <!-- @module auth:end -->
 
 The home page groups working examples by purpose. Its layout and copy live in
-`src/features/home`, and optional sections are wired in `src/app/features.ts`.
+`src/features/home`, and optional sections are wired in `src/app/[locale]/(main)/page.tsx`.
 Replace the demo content there as you build. To add a language, register it in
 `src/core/i18n/locales.ts` and add matching message catalogs in `messages/` and each feature.
 Before deploying, set the public HTTPS origin in `SITE_URL` as described in

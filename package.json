@@ -11,8 +11,7 @@
   },
   "scripts": {
     "setup": "node scripts/setup-env.mjs",
-    "predev": "node scripts/setup-env.mjs --check",
-    "dev": "next dev",
+    "dev": "node scripts/develop.mjs dev",
     "build": "next build && node scripts/prepare-standalone.mjs",
     "start": "node .next/standalone/server.js",
     "lint": "next typegen && eslint . --max-warnings=0",

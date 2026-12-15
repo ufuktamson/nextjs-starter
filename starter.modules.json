@@ -14,7 +14,7 @@
       "src/core/telemetry/telemetry.test.ts"
     ]
   },
-  "templateOnly": ["docs/verification.md", "docs/initialization.md"],
+  "templateOnly": ["CHANGELOG.md", "docs/verification.md", "docs/initialization.md"],
   "setupOnly": {
     "paths": [
       "scripts/init-project.mjs",
