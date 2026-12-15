@@ -69,8 +69,7 @@ npm run setup                        # creates .env.local with a generated local
 npm run dev                          # http://localhost:3000 (checks the port first)
 ```
 
-`npm run setup` never overwrites `.env.local`; without one, development defaults apply. When 3000 is busy, the default development command selects a free port and matching local origin. Production mode needs
-configuration:
+`npm run setup` never overwrites `.env.local`; without one, development defaults apply. When 3000 is busy, the default development command selects a free port and matching local origin. Use `npm run dev -- --port 3100` to select a port. This takes precedence over `PORT`. A custom `SITE_URL` stays authoritative. Production mode needs configuration:
 
 ```sh
 npm run build && npm start           # standalone server on port 3000

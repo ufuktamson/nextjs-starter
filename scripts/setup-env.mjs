@@ -13,6 +13,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
+import { parseEnv as parseFile } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const DEV_PORT = 3000;
@@ -161,3 +162,36 @@ async function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main();
+
+export async function developmentPort(args, env, isFree = isPortFree) {
+  let explicit = env.PORT;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') break;
+    if (arg === '-p' || arg === '--port') explicit = args[++i] ?? '';
+    else if (/^--port=|^-p./.test(arg)) explicit = arg.replace(/^(--port=|-p=?)/, '');
+  }
+  if (explicit !== undefined) {
+    const port = Number(explicit);
+    if (!/^\d+$/.test(explicit) || port < 1 || port > 65535)
+      throw new Error('Use a port from 1 to 65535.');
+    return port;
+  }
+  for (let port = DEV_PORT; port < DEV_PORT + 50; port++) if (await isFree(port)) return port;
+  throw new Error('Free a port between 3000 and 3049 and retry npm run dev.');
+}
+
+export function developmentOrigin(port, configured) {
+  return !configured || configured === 'http://localhost:3000'
+    ? 'http://localhost:' + port
+    : configured;
+}
+
+export function developmentFiles() {
+  return Object.assign(
+    {},
+    ...['.env', '.env.development', '.env.local', '.env.development.local'].map((file) =>
+      existsSync(file) ? parseFile(readFileSync(file, 'utf8')) : {},
+    ),
+  );
+}

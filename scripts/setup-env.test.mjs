@@ -6,6 +6,8 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import {
+  developmentPort,
+  developmentOrigin,
   apiUrlProblem,
   checkSetup,
   createEnv,
@@ -106,4 +108,15 @@ describe('checkSetup', () => {
       server.close();
     }
   });
+});
+
+it('uses the CLI port before PORT and aligns the default upload origin', async () => {
+  for (const args of [['-p', '3123'], ['--port', '3123'], ['--port=3123'], ['-p3123']]) {
+    assert.equal(await developmentPort(args, { PORT: '3111' }, busy(3000)), 3123);
+  }
+  assert.equal(await developmentPort([], { PORT: '3111' }), 3111);
+  assert.equal(await developmentPort([], {}, busy(3000)), 3001);
+  assert.equal(developmentOrigin(3111, 'http://localhost:3000'), 'http://localhost:3111');
+  assert.equal(developmentOrigin(3111, 'https://custom.example'), 'https://custom.example');
+  await assert.rejects(developmentPort(['-p', '0'], {}), /65535/);
 });
