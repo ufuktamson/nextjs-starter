@@ -46,7 +46,7 @@ block.
 | 2.11      | Gitleaks over full history; `npm audit --omit=dev --audit-level=high`; `npm audit signatures`                                                  | PASS    |
 | 2.11      | The GitHub Actions workflow on GitHub                                                                                                          | NOT RUN |
 | 2.11      | Independent review                                                                                                                             | NOT RUN |
-| G-NX1     | 16.5.2 installed. Awaiting upstream confirmation of December advisory coverage                                                                 | OPEN    |
+| G-NX1     | 16.5.2 covers all eight December Next.js advisories                                                                                            | CLOSED  |
 
 ## Full profile
 
@@ -216,4 +216,4 @@ resolves this tag by default. G-NX1 stays open; the Next.js security release is 
 
 ## December 15 candidate
 
-Next.js and its ESLint plugin are pinned in the lockfile at 16.5.2. Production build and Playwright passed 60 desktop and mobile cases. The read-only Docker container passed health and six security header checks. G-NX1 requires confirmation of the patched version in the [upstream advisories](https://github.com/vercel/next.js/security/advisories).
+Next.js and its ESLint plugin are pinned in the lockfile at 16.5.2. Production build and Playwright passed 60 desktop and mobile cases. The read-only Docker container passed health and six security header checks. The [official December release](https://nextjs.org/blog/december-2026-security-release) confirms 16.5.2 covers all eight advisories. G-NX1 closed on 2026-12-16.
