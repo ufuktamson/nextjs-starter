@@ -210,8 +210,13 @@ describe('profiles and next steps', () => {
     const nest = nextSteps(['auth'], { created: true, apiUrl: 'http://127.0.0.1:4000' });
     assert.match(nest, /Created \.env\.local/);
     assert.match(nest, /Sign-in uses the API at http:\/\/127\.0\.0\.1:4000/);
-    const stub = nextSteps(['auth'], { created: true, apiUrl: 'http://127.0.0.1:4010' });
-    assert.match(stub, /npm run auth:stub/);
+    const stub = nextSteps(['auth'], { created: true, demo: true });
+    assert.match(stub, /demo@example.com . demo-password/);
+    assert.doesNotMatch(stub, /npm run auth:stub/);
+    assert.match(
+      nextSteps(['uploads', 'state', 'query'], { created: true }),
+      /uploads[\s\S]*tips[\s\S]*status/,
+    );
     assert.doesNotMatch(nextSteps([], { created: true }), /auth:stub|Sign-in/);
     assert.doesNotMatch(nextSteps([], { created: true }), /secret/);
     assert.match(nextSteps([], { created: false }), /run "npm run setup"/);

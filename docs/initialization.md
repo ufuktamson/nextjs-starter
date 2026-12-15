@@ -20,7 +20,7 @@ page. The lifecycle is engineering-standards' project initialization (stage, ver
 | `locales`         | `["en"]` or `["en", "tr"]`; English is required                                                | Enabled locales; removing Turkish deletes its catalogs and tagged lines               |
 | `cookiePrefix`    | 2–32 characters: a lowercase letter, then `a-z`, `0-9` and single hyphens                      | `__Host-<prefix>-session` cookie, `<prefix>-tips` storage key                         |
 | `modules`         | Keys of `starter.modules.json`                                                                 | Optional modules to keep                                                              |
-| `localApiUrl`     | Optional absolute `http(s)` URL; only with `auth`                                              | `AUTH_API_URL` in the local `.env.local` (default `http://127.0.0.1:4000`)            |
+| `localApiUrl`     | Optional absolute `http(s)` URL; only with `auth`                                              | `AUTH_API_URL` in the local `.env.local` (omit for automatic local demo)              |
 
 When omitted, also in a config file, `packageName` and `cookiePrefix` are derived from
 `displayName` and `locales` is both English and Turkish; given values always win.
@@ -29,7 +29,7 @@ The interactive run asks for the site name, a description (suggested), the copyr
 suggested: it is a legal statement), the public web address, a feature profile (**Recommended**:
 the modules marked `recommended` in `starter.modules.json`; **Full**, **Minimal** or **Custom**,
 where selecting a feature also selects what it needs), the languages and, with sign-in, the API to
-use in development (the Tamson NestJS API on port 4000, the built-in stub on 4010 or another URL).
+use in development (the Tamson NestJS API on port 4000, the automatic local demo or another URL).
 The derived names can be reviewed under "Technical settings". Each answer is checked as it is
 given. On a terminal, menus use the arrow keys; piped answers are lines, and menus take option
 numbers. After a successful run, `.env.local` is created with a generated session secret

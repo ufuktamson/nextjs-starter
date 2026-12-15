@@ -412,14 +412,14 @@ async function promptInputs(manifest, previousIdentity, prompter) {
   if (modules.includes('auth')) {
     localApiUrl = await prompter.select('Which API should sign-in use during development?', [
       {
+        value: undefined,
+        label: 'Local demo (recommended)',
+        description: 'Try sign-in immediately. The demo starts with the app and resets on exit.',
+      },
+      {
         value: LOCAL_API_URL,
         label: 'Tamson NestJS API',
         description: `The API from create-tamson-app, at ${LOCAL_API_URL} (its default).`,
-      },
-      {
-        value: STUB_API_URL,
-        label: 'Built-in stub',
-        description: 'No backend needed: run "npm run auth:stub" beside "npm run dev".',
       },
       { value: 'other', label: 'Another URL' },
     ]);
@@ -852,15 +852,20 @@ Then run "npm run init" again.`);
 }
 
 /** Creates the local .env.local (ignored by Git) unless one exists; failures only cost a hint. */
-function prepareLocalEnv(root, apiUrl = LOCAL_API_URL) {
+function prepareLocalEnv(root, selectedUrl) {
+  const apiUrl = selectedUrl ?? STUB_API_URL;
   const envFile = path.join(root, '.env.local');
   if (existsSync(envFile)) return { created: false, apiUrl: undefined };
   try {
     const example = readFileSync(path.join(root, '.env.example'), 'utf8');
     // Keys the example lacks (modules not kept) are ignored.
     const values = { SESSION_SECRET: newSecret(), AUTH_API_URL: apiUrl };
-    writeFileSync(envFile, createEnv(example, values), { flag: 'wx', mode: 0o600 });
-    return { created: true, apiUrl };
+    const demo = selectedUrl === undefined && example.includes('AUTH_API_URL=');
+    writeFileSync(envFile, (demo ? 'TAMSON_LOCAL_DEMO=1\n' : '') + createEnv(example, values), {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    return { created: true, apiUrl, demo };
   } catch (error) {
     return { created: false, apiUrl: undefined, error: error.message };
   }
@@ -878,16 +883,26 @@ export function nextSteps(kept, env) {
     '  nvm use                     # Node.js version from .nvmrc (or fnm use / volta)',
   ];
   if (kept.includes('auth')) {
-    if (env.apiUrl === STUB_API_URL) {
-      lines.push('  npm run auth:stub           # local sign-in API (keep it running)');
-    } else {
+    if (env.demo) {
       lines.push(
-        `  # Sign-in uses the API at ${env.apiUrl ?? LOCAL_API_URL}: start it first (Tamson NestJS: npm run start:dev),`,
-        `  # or the built-in stub: set AUTH_API_URL=${STUB_API_URL} in .env.local, then npm run auth:stub.`,
+        '  Open /sign-in. Sign-in demo starts automatically. Use demo@example.com / demo-password.',
       );
-    }
+    } else if (env.apiUrl) {
+      lines.push(
+        `  Sign-in uses the API at ${new URL(env.apiUrl).origin}. Start it first${env.apiUrl === LOCAL_API_URL ? ' with npm run dev in the NestJS project' : ''}.`,
+      );
+    } else lines.push('  Start your configured sign-in API first.');
   }
-  lines.push('  npm run dev                 # http://localhost:3000 (checks the port first)', '');
+  lines.push(
+    '  npm run dev                 # http://localhost:3000 or the free URL printed at startup',
+    '',
+  );
+  lines.push('  Try /feedback and /settings.');
+  if (kept.includes('uploads')) lines.push('  Open /uploads to test upload progress.');
+  if (kept.includes('state')) lines.push('  Dismiss the tips on Home and reload.');
+  if (kept.includes('query')) lines.push('  Check service status on Home.');
+  if (kept.includes('telemetry'))
+    lines.push('  Tracing stays off until you connect an OpenTelemetry collector.');
   return lines.join('\n');
 }
 

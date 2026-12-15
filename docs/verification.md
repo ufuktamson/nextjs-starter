@@ -46,7 +46,7 @@ block.
 | 2.11      | Gitleaks over full history; `npm audit --omit=dev --audit-level=high`; `npm audit signatures`                                                  | PASS    |
 | 2.11      | The GitHub Actions workflow on GitHub                                                                                                          | NOT RUN |
 | 2.11      | Independent review                                                                                                                             | NOT RUN |
-| G-NX1     | Next.js security release announced for 2026-12-15 on 16.5.x; `next@latest` is still 16.5.1                                                     | OPEN    |
+| G-NX1     | 16.5.2 covers all eight December Next.js advisories                                                                                            | CLOSED  |
 
 ## Full profile
 
@@ -213,3 +213,7 @@ assert the expected title. No rule or scan was removed. Locally with Chrome: the
 job: checks, e2e of the full and minimal profiles, and Docker. `create-tamson-app@0.1.0` from npm
 resolves this tag by default. G-NX1 stays open; the Next.js security release is checked on
 2026-12-15.
+
+## December 15 candidate
+
+Next.js and its ESLint plugin are pinned in the lockfile at 16.5.2. Production build and Playwright passed 60 desktop and mobile cases. The read-only Docker container passed health and six security header checks. The [official December release](https://nextjs.org/blog/december-2026-security-release) confirms 16.5.2 covers all eight advisories. G-NX1 closed on 2026-12-16.
